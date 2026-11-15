@@ -80,6 +80,8 @@ namespace scl
         [[nodiscard]] constexpr const_iterator cend() const noexcept;
         [[nodiscard]] constexpr reverse_iterator rbegin() const noexcept;
         [[nodiscard]] constexpr reverse_iterator rend() const noexcept;
+        [[nodiscard]] constexpr const_reverse_iterator crbegin() const noexcept;
+        [[nodiscard]] constexpr const_reverse_iterator crend() const noexcept;
     };
 }
 ```
@@ -235,7 +237,8 @@ namespace scl
   `cbegin()` и `cend()` возвращают те же итераторы, что и `begin()` и `end()`.
 - **Обратный порядок.** Функция-член `rbegin()` возвращает обратный итератор
   на наибольшее хранимое значение, а функция-член `rend()` возвращает обратный итератор
-  за наименьшим. Обратные итераторы выдают хранимые значения в порядке убывания.
+  за наименьшим. Обратные итераторы выдают хранимые значения в порядке убывания. Функции-члены
+  `crbegin()` и `crend()` возвращают те же обратные итераторы, что и `rbegin()` и `rend()`.
 - **Разыменование.** Разыменование итератора возвращает значение, а не ссылку на часть множества.
   Поэтому через итератор нельзя изменить множество, а типы `iterator` и `const_iterator` совпадают.
 - **Типы-члены итератора.** Типы-члены итератора `value_type` и `reference` обозначают `Enum`,

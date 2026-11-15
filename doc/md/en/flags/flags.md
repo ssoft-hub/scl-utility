@@ -80,6 +80,8 @@ namespace scl
         [[nodiscard]] constexpr const_iterator cend() const noexcept;
         [[nodiscard]] constexpr reverse_iterator rbegin() const noexcept;
         [[nodiscard]] constexpr reverse_iterator rend() const noexcept;
+        [[nodiscard]] constexpr const_reverse_iterator crbegin() const noexcept;
+        [[nodiscard]] constexpr const_reverse_iterator crend() const noexcept;
     };
 }
 ```
@@ -233,7 +235,8 @@ The operators on the sets `a` and `b` return these sets:
   functions `cbegin()` and `cend()` return the same iterators as `begin()` and `end()`.
 - **Reverse order.** The member function `rbegin()` returns a reverse iterator to the greatest value
   the set holds, and the member function `rend()` returns a reverse iterator past the least one.
-  The reverse iterators yield the values in descending order.
+  The reverse iterators yield the values in descending order. The member functions `crbegin()` and
+  `crend()` return the same reverse iterators as `rbegin()` and `rend()`.
 - **Dereference.** Dereferencing an iterator returns a value rather than a reference into the set.
   So the set cannot be modified through an iterator, and the types `iterator` and `const_iterator`
   are one type.

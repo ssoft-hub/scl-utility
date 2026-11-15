@@ -270,6 +270,18 @@ namespace scl
             return reverse_iterator{begin()};
         }
 
+        [[nodiscard]]
+        constexpr const_reverse_iterator crbegin() const noexcept
+        {
+            return rbegin();
+        }
+
+        [[nodiscard]]
+        constexpr const_reverse_iterator crend() const noexcept
+        {
+            return rend();
+        }
+
     private:
         [[nodiscard]]
         static constexpr size_type ordinal(Enum value)
@@ -794,6 +806,18 @@ namespace scl
  * @fn scl::flags::rend() const
  * @brief Returns the reverse iterator past the least value the set holds.
  * @return A reverse iterator past the first value.
+ */
+
+/**
+ * @fn scl::flags::crbegin() const
+ * @brief Returns a reverse iterator to the greatest value the set holds, as `rbegin()` does.
+ * @return The result of `rbegin()`.
+ */
+
+/**
+ * @fn scl::flags::crend() const
+ * @brief Returns the reverse iterator past the least value the set holds, as `rend()` does.
+ * @return The result of `rend()`.
  */
 
 /**

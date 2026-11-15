@@ -333,6 +333,17 @@ TEST(FlagsTest, ReverseIteration)
     EXPECT_EQ(seen[1], One);
 }
 
+TEST(FlagsTest, ConstReverseIteratorsMatchReverseIterators)
+{
+    using enum flag_number;
+    flag_numbers const f{One, Three};
+
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(f.crbegin()), flag_numbers::const_reverse_iterator>));
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(f.crend()), flag_numbers::const_reverse_iterator>));
+    EXPECT_EQ(f.crbegin(), f.rbegin());
+    EXPECT_EQ(f.crend(), f.rend());
+}
+
 TEST(FlagsTest, IteratorBoundaries)
 {
     using enum flag_number;
