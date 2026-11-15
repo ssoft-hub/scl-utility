@@ -61,14 +61,17 @@ namespace scl
         using reverse_iterator = ::std::reverse_iterator<const_iterator>;
         using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
-    public:
-        static constexpr ::std::size_t capacity = BitCount;
-
     private:
         static constexpr ::std::size_t byte_count = (BitCount + 7) / 8;
         ::std::array<::std::byte, byte_count> m_bits{};
 
     public:
+        [[nodiscard]]
+        static constexpr size_type capacity() noexcept
+        {
+            return BitCount;
+        }
+
         constexpr flags() noexcept = default;
 
         template <::std::same_as<Enum>... Values>
@@ -428,15 +431,15 @@ namespace scl
  *
  * The type is a bidirectional range over the values it holds: iterating yields
  * them as `Enum` in ascending ordinal order, so it composes with the `<ranges>`
- * views and algorithms.  `size()` is how many it holds; `capacity` is the fixed
+ * views and algorithms.  `size()` is how many it holds; `capacity()` is the fixed
  * bit width of the storage, which bounds the valid ordinals and nothing else.
  *
  * Every operation is closed over the values a caller has put in: union,
  * intersection, symmetric difference and difference each yield values one of the
  * operands already held.  This is why there is no complement operator.  A
- * complement needs the set of all values, the type knows only `capacity`, and
+ * complement needs the set of all values, the type knows only `capacity()`, and
  * the two are not the same thing: an enumeration may declare fewer enumerators
- * than `capacity` bits or spread them apart, and complementing over the width
+ * than `capacity()` bits or spread them apart, and complementing over the width
  * would then produce ordinals no enumerator names.  Name that set instead, as a
  * `flags` holding the values that belong to it: `all_values - held` is what a
  * complement is meant to be, and `all_values ^ held` answers the same where
@@ -513,10 +516,13 @@ namespace scl
  */
 
 /**
- * @var scl::flags::capacity
- * @brief Fixed storage width in bits (equal to `BitCount`); the number of
- *        addressable ordinals, distinct from `size()` and from the number of
- *        enumerators the enumeration declares.
+ * @fn scl::flags::capacity()
+ * @brief Returns the storage width in bits, equal to `BitCount`.
+ *
+ * The width bounds the ordinals a set can hold and differs from `size()` and from the number
+ * of enumerators the enumeration declares.
+ *
+ * @return `BitCount`.
  */
 
 // -----------------------------------------------------------------------------
@@ -791,7 +797,7 @@ namespace scl
 /**
  * @fn scl::flags::size() const
  * @brief Returns the number of set flags (the range element count).
- * @return The population count; distinct from `capacity`.
+ * @return The population count; distinct from `capacity()`.
  */
 
 /**

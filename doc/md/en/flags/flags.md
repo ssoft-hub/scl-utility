@@ -111,7 +111,7 @@ set-`Enum` form, each with a compound counterpart. Every one of them is closed o
 values the operands hold.
 
 There is no complement operator. A complement is taken against the set of all values, and
-a `flags` knows only `capacity` — its storage width, which an enumeration is free to
+a `flags` knows only `capacity()` — its storage width, which an enumeration is free to
 underfill or to spread its enumerators across. Complementing over the width would hand
 back ordinals no enumerator names. Name that set instead, and subtract from it.
 
@@ -141,13 +141,13 @@ static_assert(effective == permissions{permission::write});
 ### Iteration
 
 `flags` is a bidirectional range over the values it holds, as `Enum` in ascending
-ordinal order. `size()` is how many it holds, distinct from the static `capacity`,
+ordinal order. `size()` is how many it holds, distinct from the static `capacity()`,
 which is the storage width.
 
 <!-- snippet: example/flags/common/flags_common_example.cpp iteration -->
 ```cpp
 // Iterating yields the set flags as Enum values, ascending by ordinal; the reverse
-// iterators walk the same flags back. size() counts them, capacity is the bit width.
+// iterators walk the same flags back. size() counts them, capacity() is the bit width.
 static void print_flags(permissions const & flags)
 {
     for (permission const flag : flags)
@@ -157,7 +157,7 @@ static void print_flags(permissions const & flags)
     for (auto it = flags.rbegin(); it != flags.rend(); ++it)
         ::std::cout << ' ' << static_cast<int>(*it);
 
-    ::std::cout << " (" << flags.size() << " of " << permissions::capacity << ")\n";
+    ::std::cout << " (" << flags.size() << " of " << permissions::capacity() << ")\n";
 }
 ```
 

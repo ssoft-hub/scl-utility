@@ -57,7 +57,7 @@ namespace
     constexpr Flags every_ordinal_of()
     {
         Flags result;
-        for (::std::size_t ordinal = 0; ordinal < Flags::capacity; ++ordinal)
+        for (::std::size_t ordinal = 0; ordinal < Flags::capacity(); ++ordinal)
             result |= static_cast<Flags::enum_type>(ordinal);
         return result;
     }
