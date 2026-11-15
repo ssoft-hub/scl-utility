@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
@@ -40,6 +41,33 @@ namespace
 
     template <typename Set, typename Argument>
     concept subscript_takes = requires(Set set, Argument argument) { set[argument]; };
+
+    template <auto Value>
+    concept constant_set =
+        requires {
+            typename ::std::integral_constant<bool, (::scl::flags<decltype(Value)>{Value}, true)>;
+        };
+
+    template <typename Set, typename Value>
+    void expect_every_member_rejects(Set held, Value value)
+    {
+        EXPECT_THROW(::std::ignore = Set(value), ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held[value], ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held.all_of(value), ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held.any_of(value), ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held.none_of(value), ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held | value, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held & value, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held ^ value, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held - value, ::std::out_of_range);
+        EXPECT_THROW(held |= value, ::std::out_of_range);
+        EXPECT_THROW(held &= value, ::std::out_of_range);
+        EXPECT_THROW(held ^= value, ::std::out_of_range);
+        EXPECT_THROW(held -= value, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held == value, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = value == held, ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held != value, ::std::out_of_range);
+    }
 
     // Ordinals on the byte boundaries: the last bit of a byte, the first of the next one,
     // the last valid bit of a 12-bit mask, and a bit two bytes from the first.
@@ -133,6 +161,80 @@ TEST(FlagsTest, NegativeOrdinalThrows)
     EXPECT_THROW(::std::ignore = signed_flags{}.any_of(signed_flag::Negative), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = signed_flags{}.none_of(signed_flag::Negative), ::std::out_of_range);
 }
+
+TEST(FlagsTest, ValueBeyondSizeTypeThrows)
+{
+    enum class big_flag : ::std::int64_t
+    {
+        Low = 1,
+        High = (::std::int64_t{1} << 32) | 1,
+        NegativeHigh = -(::std::int64_t{1} << 32) + 1,
+    };
+    using big_flags = ::scl::flags<big_flag>;
+    big_flags const held{big_flag::Low};
+
+    {
+        SCOPED_TRACE("High");
+        expect_every_member_rejects(held, big_flag::High);
+    }
+    {
+        SCOPED_TRACE("NegativeHigh");
+        expect_every_member_rejects(held, big_flag::NegativeHigh);
+    }
+}
+
+TEST(FlagsTest, ValueBeyondSizeTypeFailsInConstantEvaluation)
+{
+    enum class big_flag : ::std::int64_t
+    {
+        Low = 1,
+        High = (::std::int64_t{1} << 32) | 1,
+        NegativeHigh = -(::std::int64_t{1} << 32) + 1,
+    };
+
+    STATIC_EXPECT_TRUE(constant_set<big_flag::Low>);
+    STATIC_EXPECT_FALSE(constant_set<big_flag::High>);
+    STATIC_EXPECT_FALSE(constant_set<big_flag::NegativeHigh>);
+}
+
+#if defined(__SIZEOF_INT128__)
+TEST(FlagsTest, Int128ValueBeyondSizeTypeThrows)
+{
+    __extension__ using int128_value = __int128;
+    enum class huge_flag : int128_value
+    {
+        Low = 1,
+        High = (int128_value{1} << 64) | 1,
+        NegativeHigh = -(int128_value{1} << 64) + 1,
+    };
+    using huge_flags = ::scl::flags<huge_flag>;
+    huge_flags const held{huge_flag::Low};
+
+    {
+        SCOPED_TRACE("High");
+        expect_every_member_rejects(held, huge_flag::High);
+    }
+    {
+        SCOPED_TRACE("NegativeHigh");
+        expect_every_member_rejects(held, huge_flag::NegativeHigh);
+    }
+}
+
+TEST(FlagsTest, Int128ValueBeyondSizeTypeFailsInConstantEvaluation)
+{
+    __extension__ using int128_value = __int128;
+    enum class huge_flag : int128_value
+    {
+        Low = 1,
+        High = (int128_value{1} << 64) | 1,
+        NegativeHigh = -(int128_value{1} << 64) + 1,
+    };
+
+    STATIC_EXPECT_TRUE(constant_set<huge_flag::Low>);
+    STATIC_EXPECT_FALSE(constant_set<huge_flag::High>);
+    STATIC_EXPECT_FALSE(constant_set<huge_flag::NegativeHigh>);
+}
+#endif
 
 TEST(FlagsTest, BitwiseOperators)
 {
