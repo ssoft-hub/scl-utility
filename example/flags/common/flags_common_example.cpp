@@ -1,11 +1,11 @@
 /**
  * @example flags_common_example.cpp
- * @brief Demonstrates scl::flags — a set of enum values with one bit per enumerator.
+ * @brief Keeping a set of permissions in scl::flags, combining and querying sets, iterating one.
  *
- * scl::flags<Enum> stores one bit per enumerator (bit index == enumerator
- * ordinal). It combines sets through operators without casting to the
- * underlying integer, answers subset/intersection questions, and iterates the
- * set flags as a bidirectional range. Everything is constexpr-capable.
+ * The set of all permissions is `constexpr`, so the build fails once an enumerator beyond
+ * the width of the set joins it. Two sets combine through the operators of set algebra, a set
+ * tells whether it holds values or the values of another set, and iteration yields the values
+ * a set holds.
  */
 
 #include <scl/utility/flags.h>
@@ -15,19 +15,26 @@
 //! [declare]
 enum class permission
 {
-    read,    // bit 0
-    write,   // bit 1
-    execute, // bit 2
-    remove,  // bit 3
+    read,
+    write,
+    execute,
+    remove,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
+//! [declare]
 
-// The set the others are measured against. A flags knows its storage width, not which
-// values an enumeration declares, so a caller who needs the whole set names it.
+//! [universe]
 constexpr permissions all_permissions{
     permission::read, permission::write, permission::execute, permission::remove};
-//! [declare]
+//! [universe]
+
+//! [width]
+using small_permissions = scl::flags<permission, 4>;
+
+static_assert(small_permissions::capacity() == 4);
+static_assert(permissions::capacity() == 32);
+//! [width]
 
 //! [membership]
 constexpr permissions granted{permission::read, permission::write};
@@ -37,29 +44,37 @@ static_assert(granted.all_of(permission::read, permission::write));
 static_assert(granted.any_of(permission::write, permission::execute));
 static_assert(granted.none_of(permission::remove));
 
-static_assert(granted.all_of(permissions{permission::read}));    // subset
-static_assert(granted.any_of(permissions{permission::write}));   // intersection
-static_assert(granted.none_of(permissions{permission::remove})); // disjoint
+static_assert(granted.all_of(permissions{permission::read}));
+static_assert(granted.any_of(permissions{permission::write}));
+static_assert(granted.none_of(permissions{permission::remove}));
 
 static_assert(granted.any());
 static_assert(!granted.none());
-static_assert(!granted.all_of(all_permissions)); // two flags of the four
+static_assert(!granted.all_of(all_permissions));
 static_assert(granted.size() == 2);
 //! [membership]
+
+//! [convert]
+constexpr bool allows(permissions held, permissions required) { return held.all_of(required); }
+
+static_assert(allows(granted, permission::read));
+static_assert(permissions{permission::read} == permission::read);
+static_assert(granted != permission::read);
+//! [convert]
 
 //! [algebra]
 constexpr permissions required{permission::read, permission::execute};
 
-static_assert((granted | required) == permissions{permission::read, permission::write, permission::execute});
+constexpr permissions granted_or_required{permission::read, permission::write, permission::execute};
+
+static_assert((granted | required) == granted_or_required);
 static_assert((granted & required) == permissions{permission::read});
 static_assert((granted ^ required) == permissions{permission::write, permission::execute});
 static_assert((granted - required) == permissions{permission::write});
-static_assert((granted | permission::remove).size() == 3); // flags-Enum form
+static_assert((granted | permission::remove).size() == 3);
 
-// A complement is taken against a named set, never against the storage width.
 static_assert((all_permissions - granted) == permissions{permission::execute, permission::remove});
 
-// The compound forms mutate in place, so they need an object rather than a constant.
 constexpr permissions effective = [] {
     permissions result{permission::read};
     result |= permission::write;
@@ -70,34 +85,29 @@ static_assert(effective == permissions{permission::write});
 //! [algebra]
 
 //! [iteration]
-// Iterating yields the set flags as Enum values, ascending by ordinal; the reverse
-// iterators walk the same flags back. size() counts them, capacity() is the bit width.
-static void print_flags(permissions const & flags)
+static void print(permissions const & set)
 {
-    for (permission const flag : flags)
-        ::std::cout << ' ' << static_cast<int>(flag);
-    ::std::cout << " |";
+    for (permission const value : set)
+        std::cout << ' ' << static_cast<int>(value);
+    std::cout << " |";
 
-    for (auto it = flags.rbegin(); it != flags.rend(); ++it)
-        ::std::cout << ' ' << static_cast<int>(*it);
+    for (auto it = set.rbegin(); it != set.rend(); ++it)
+        std::cout << ' ' << static_cast<int>(*it);
 
-    ::std::cout << " (" << flags.size() << " of " << permissions::capacity() << ")\n";
+    std::cout << " (" << set.size() << " of " << permissions::capacity() << ")\n";
 }
 //! [iteration]
 
 int main(int, char **)
 {
-    ::std::cout << "granted:  ";
-    print_flags(granted); // 0 1 | 1 0 (2 of 32)
+    std::cout << "granted: ";
+    print(granted); // 0 1 | 1 0 (2 of 32)
 
-    ::std::cout << "required: ";
-    print_flags(required); // 0 2 | 2 0 (2 of 32)
+    std::cout << "missing: ";
+    print(required - granted); // 2 | 2 (1 of 32)
 
-    ::std::cout << "missing:  ";
-    print_flags(required - granted); // 2 | 2 (1 of 32)
-
-    ::std::cout << "unheld:   ";
-    print_flags(all_permissions - granted); // 2 3 | 3 2 (2 of 32)
+    std::cout << "unheld:  ";
+    print(all_permissions - granted); // 2 3 | 3 2 (2 of 32)
 
     return {};
 }

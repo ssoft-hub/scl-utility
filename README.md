@@ -85,13 +85,8 @@ Every group has its own umbrella header; `#include <scl/utility.h>` pulls in all
   - `siphash` — SipHash-2-4 64-bit keyed hash (hash-flooding resistant)
   - `key<Hasher>` — strongly-typed hash value; usable as `switch`/`case` label,
     STL unordered container key, and non-type template parameter (C++20 NTTP)
-- **Flags** — type-safe set of enumeration values (`#include <scl/utility/flags.h>`):
-  - `flags<Enum, BitCount>` — one bit per enumerator ordinal; `constexpr`-capable
-  - set algebra `| & ^ -` and compound `|= &= ^= -=` (set and single-value forms),
-    `operator[]` membership test
-  - `all_of`/`any_of`/`none_of` predicates (packs of values and whole-set
-    subset/intersection/disjoint forms), whole-set `any`/`none`
-  - a bidirectional range over the values held (`begin`/`end`/`rbegin`/`rend`, `size`)
+- **Flags** - a set of values of an enumeration in place of a bit mask of an integer type
+  (`#include <scl/utility/flags.h>`)
 
 ## Requirements
 
@@ -216,7 +211,7 @@ enum class permission
     execute,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
 
 constexpr permissions read_write{permission::read, permission::write};
 
@@ -228,7 +223,7 @@ int main()
     permissions granted = read_write;
     granted |= permission::execute;
 
-    ::std::cout
+    std::cout
         << granted[permission::read]    // 1
         << granted[permission::execute] // 1
         << granted.size() << '\n';      // 3
@@ -360,8 +355,9 @@ reference.
   allocator, its lifecycle at compile time, copying on request, and the views reading its content.
 - [`example/any/mutable_view`](example/any/mutable_view/any_mutable_view_example.cpp) — a stored write into a
   caller's object, a branch chain that writes, and writing during constant evaluation.
-- [`example/flags/common`](example/flags/common/flags_common_example.cpp) — combining and querying flags, set
-  algebra between two masks, and iterating the set flags.
+- [`example/flags/common`](example/flags/common/flags_common_example.cpp) - a set of
+  permissions with the set of all of them declared `constexpr`, queries, set algebra and iteration
+  in both directions.
 - [`example/hash/key_nttp`](example/hash/key_nttp/hash_key_nttp_example.cpp) — `hash::key` as a non-type template
   parameter: string-tagged types, specialisation by string value, compile-time dispatch.
 - [`example/hash/byte_view`](example/hash/byte_view/hash_byte_view_example.cpp) — hashing a

@@ -15,7 +15,7 @@ enum class permission
     execute,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
 
 constexpr permissions read_write{permission::read, permission::write};
 
@@ -27,7 +27,7 @@ int main()
     permissions granted = read_write;
     granted |= permission::execute;
 
-    ::std::cout
+    std::cout
         << granted[permission::read]    // 1
         << granted[permission::execute] // 1
         << granted.size() << '\n';      // 3

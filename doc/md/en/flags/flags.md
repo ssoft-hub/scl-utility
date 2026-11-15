@@ -1,88 +1,303 @@
-# Flags
+# Set of enumeration values
 
-A type-safe set of enumeration values.
+An object of the type `scl::flags<Enum>` holds a set of values of the enumeration `Enum` in place of
+a bit mask of an integer type. Each value takes one bit whose number equals the value itself, so
+the enumerators need no values written as powers of two. The operators of set algebra compute
+the union, the intersection, the symmetric difference and the difference of sets, and the values
+a set holds are iterated as a range. Every operation on a set can run both at run time and at
+compile time.
 
 - Header: `#include <scl/utility/flags.h>`
 
-## Overview
+```cpp
+namespace scl
+{
+    template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
+    class flags
+    {
+    public:
+        class const_iterator;
 
-`scl::flags<Enum, BitCount>` holds the enum values put into it and stores them
-as one bit per enumerator: the bit index of a value equals the enumerator's
-underlying value (`One == 0`, `Two == 1`, ...), so enumerators need no explicit
-values. Sets combine through operators, never through a cast to the underlying
-integer.
+        using enum_type = Enum;
+        using value_type = Enum;
+        using size_type = ::std::size_t;
+        using difference_type = ::std::ptrdiff_t;
+        using iterator = const_iterator;
+        using reverse_iterator = ::std::reverse_iterator<const_iterator>;
+        using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
-The bits live in a `std::array<std::byte>` sized to `BitCount` (default 32), so
-every operation is usable in constant evaluation on the C++20 baseline — unlike
-`std::bitset`, whose query and mutate members only became `constexpr` in C++23.
+        [[nodiscard]] static constexpr size_type capacity() noexcept;
 
-`scl::flags` accepts any enumeration, scoped or not: the template parameter is
-constrained by `scl::concepts::enum_type`, and the implementation depends on nothing
-but the underlying value of an enumerator. A set is spelled `flags<Enum>{A, B}` for
-either kind, since `Enum` occurs only inside the parameter pack and is never deduced.
-`A | B` builds no set: over an unscoped enumeration it is an integer, which no
-constructor takes, and over a scoped one it does not compile.
-An enumerator whose ordinal is `>= BitCount` is out of range:
-every member that takes it throws `std::out_of_range` at runtime and is
-ill-formed in constant evaluation. Where
-[`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) is `0` the same call ends the
-program through `std::abort()`, since a precondition violation has no value to return
-in place of the answer.
+        constexpr flags() noexcept = default;
 
-## Features
+        template <::std::same_as<Enum>... Values>
+        constexpr flags(Values... values);
 
-- One bit per enumerator ordinal; no explicit enumerator values required
-- `constexpr`-capable throughout (C++20)
-- Set algebra `| & ^ -` and compound `|= &= ^= -=` in set-set and set-`Enum` forms
-- `operator[]` membership test
-- `all_of` / `any_of` / `none_of` predicates over a pack of values and over
-  another set (subset / intersection / disjoint)
-- `any` / `none` over the whole set
-- Bidirectional range over the values held, ascending by ordinal
+        [[nodiscard]] constexpr bool operator==(flags const & other) const noexcept;
 
-## API reference
+        [[nodiscard]] constexpr bool operator[](Enum value) const;
+
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool all_of(Values... values) const;
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool any_of(Values... values) const;
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool none_of(Values... values) const;
+
+        [[nodiscard]] constexpr bool all_of(flags const & other) const noexcept;
+        [[nodiscard]] constexpr bool any_of(flags const & other) const noexcept;
+        [[nodiscard]] constexpr bool none_of(flags const & other) const noexcept;
+
+        [[nodiscard]] constexpr bool any() const noexcept;
+        [[nodiscard]] constexpr bool none() const noexcept;
+        [[nodiscard]] constexpr explicit operator bool() const noexcept;
+
+        [[nodiscard]] constexpr flags operator|(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator&(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator^(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator-(flags const & other) const noexcept;
+
+        [[nodiscard]] constexpr flags operator|(Enum value) const;
+        [[nodiscard]] constexpr flags operator&(Enum value) const;
+        [[nodiscard]] constexpr flags operator^(Enum value) const;
+        [[nodiscard]] constexpr flags operator-(Enum value) const;
+
+        constexpr flags & operator|=(flags const & other) noexcept;
+        constexpr flags & operator&=(flags const & other) noexcept;
+        constexpr flags & operator^=(flags const & other) noexcept;
+        constexpr flags & operator-=(flags const & other) noexcept;
+
+        constexpr flags & operator|=(Enum value);
+        constexpr flags & operator&=(Enum value);
+        constexpr flags & operator^=(Enum value);
+        constexpr flags & operator-=(Enum value);
+
+        [[nodiscard]] constexpr size_type size() const noexcept;
+
+        [[nodiscard]] constexpr const_iterator begin() const noexcept;
+        [[nodiscard]] constexpr const_iterator end() const noexcept;
+        [[nodiscard]] constexpr const_iterator cbegin() const noexcept;
+        [[nodiscard]] constexpr const_iterator cend() const noexcept;
+        [[nodiscard]] constexpr reverse_iterator rbegin() const noexcept;
+        [[nodiscard]] constexpr reverse_iterator rend() const noexcept;
+    };
+}
+```
+
+## Semantics
+
+### Template parameters
+
+- **Enumeration.** The parameter `Enum` is constrained by the concept
+  [`scl::concepts::enum_type`](../concepts/type_category.md), so it takes a scoped or an unscoped
+  enumeration. A set uses only the numeric values of the type `Enum`, so the behaviour of the set
+  does not depend on the kind of the enumeration.
+- **Width.** The parameter `BitCount` sets the width of the set, the greatest number of values it
+  can hold. The width is 32 by default. For example, a set of the type `scl::flags<permission, 4>`
+  can hold the values from `0` to `3`.
+
+### Member types
+
+The member types of a set name these types:
+
+| Member type | Type |
+|---|---|
+| `enum_type` | `Enum`, the enumeration of the set |
+| `value_type` | `Enum`, the type of the values iteration yields |
+| `size_type` | `std::size_t`, the type the member functions `size()` and `capacity()` return |
+| `difference_type` | `std::ptrdiff_t`, the type of a distance between two iterators |
+| `iterator`, `const_iterator` | one iterator type |
+| `reverse_iterator`, `const_reverse_iterator` | `std::reverse_iterator<const_iterator>` |
+
+- **The name `enum_type`.** The member type `enum_type` shares its name with the concept
+  `scl::concepts::enum_type` but is not that concept.
+- **One iterator type.** The types `iterator` and `const_iterator` are one type. The reason is given
+  in the section [Iteration](#iteration).
+
+### Bit of a value
+
+- **Number of the bit.** The value of an enumerator gives the number of its bit. For example,
+  the enumerators `read`, `write`, `execute` and `remove` of the enumeration `permission` in
+  the examples below have the values from `0` to `3` and take the first four bits.
+- **Value in range.** A value is in range when it is not negative and is less than `BitCount`.
+- **Value without an enumerator.** A set also accepts a value that has no enumerator, such as
+  the result of the cast `static_cast<permission>(5)`, when that value is in range.
+
+### Value out of range
+
+- **Rejection.** A value out of range is an error of the program, so every member function and every
+  operator that takes a value of the type `Enum` rejects such a value. For example, the expression
+  `set[value]` yields `false` for a value the set does not hold, while for a value out of range it
+  yields no result.
+- **Outcome of the call.** The outcome depends on where the call runs:
+
+  | Where the call runs | Outcome |
+  |---|---|
+  | in constant evaluation | the call does not compile |
+  | at run time | the call throws `std::out_of_range` |
+  | at run time, when [`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) is `0` | the call ends the program through `std::abort()` |
+
+- **List of values.** The member functions `all_of`, `any_of` and `none_of` reject a value out of
+  range in any position of the argument list, even when the earlier values already decide
+  the result.
+- **Set of all the values.** A new enumerator out of range can be detected at compile time when
+  a set of all the values of the enumeration is declared `constexpr` beside the enumeration and
+  every new enumerator is added to that set. The build then fails as soon as an enumerator out of
+  range is added to the set. The constant `all_permissions` in the examples below is declared this
+  way.
 
 ### Construction
 
-Every block below is taken from
-[`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp),
-which the CI compiles and runs, so what the page shows is code that works.
+- **Empty set.** The default constructor builds an empty set. The expression `scl::flags<Enum>{}`
+  also builds an empty set through the default constructor.
+- **Set of values.** The constructor `flags(Values... values)` builds a set of the given values, for
+  example `scl::flags<permission>{permission::read, permission::write}`.
+- **Type of the arguments.** Every argument of the constructor must have the type `Enum`. So a call
+  does not compile when an argument is an integer or a value of another enumeration.
+- **Explicit type of the set.** The type `Enum` is not deduced from the arguments, so the type of
+  the set is spelled out. For example, the expression `scl::flags{permission::read}` does not
+  compile.
+- **The expression `A | B`.** When `A` and `B` are enumerators of `Enum`, the expression `A | B`
+  does not build a set of two values. For an unscoped enumeration the expression yields an integer,
+  and no constructor takes an integer, so `scl::flags<Enum>{A | B}` does not compile. For a scoped
+  enumeration the expression `A | B` itself does not compile. So a set of two values is written
+  `scl::flags<Enum>{A, B}`.
+- **An operator `|` declared by the program.** When the program declares an operator `|` that
+  returns the enumeration, as for a bit mask, the expression `A | B` yields one value of
+  the enumeration. The set then holds that one value rather than the values `A` and `B`.
+- **One value.** The constructor is not declared `explicit`, so one value converts to a set
+  implicitly. For example, a function that takes a set also takes one value, and the comparison
+  `set == value` is true when the set holds that value alone.
+
+### Queries
+
+The queries on a set `set` return these results:
+
+| Query | Result |
+|---|---|
+| `set[value]` | `true` when the set holds the value `value` |
+| `set.all_of(a, b, ...)` | `true` when the set holds every one of the values |
+| `set.any_of(a, b, ...)` | `true` when the set holds at least one of the values |
+| `set.none_of(a, b, ...)` | `true` when the set holds none of the values |
+| `set.all_of(other)` | `true` when the set `other` is a subset of the set `set` |
+| `set.any_of(other)` | `true` when the sets intersect |
+| `set.none_of(other)` | `true` when the sets do not intersect |
+| `set.any()`, `static_cast<bool>(set)` | `true` when the set holds at least one value |
+| `set.none()` | `true` when the set is empty |
+| `set.size()` | the number of the values the set holds |
+| `set.capacity()` | the width `BitCount` |
+
+- **Call without arguments.** The calls `all_of()` and `none_of()` without arguments return `true`,
+  and the call `any_of()` without arguments returns `false`.
+- **Query about another set.** The queries that take another set throw no exception, since a set
+  holds no value out of range.
+- **Conversion to `bool`.** The conversion is declared `explicit`. So a set converts to `bool` in
+  a condition, such as `if (set)`, but does not convert implicitly, as in the initialization
+  `bool held = set;`.
+- **All the values of the enumeration.** A set has no query telling whether it holds all the values
+  of the enumeration, since the type of the set carries nothing about the enumerators. To check
+  this, a program should declare a set of all the values `all` and call `set.all_of(all)`.
+
+### Set algebra
+
+The operators on the sets `a` and `b` return these sets:
+
+| Operator | Result |
+|---|---|
+| `a \| b` | the union |
+| `a & b` | the intersection |
+| `a ^ b` | the symmetric difference |
+| `a - b` | the difference |
+
+- **Value as the right operand.** The right operand can be one value of the type `Enum`. It counts
+  as a set of that one value, so a value out of range is rejected.
+- **Left operand.** The operators are declared as member functions, so the left operand must be
+  a set. For example, the expression `permission::write | set` does not compile.
+- **No complement operator.** A set has no complement operator `~`, since a complement needs the set
+  of all the values, while the type of the set gives only its width. A complement over the width
+  would yield values without enumerators when the enumerators are fewer than `BitCount` or leave
+  gaps between their values. So the complement of a set `set` is computed as the difference
+  `all - set`, where `all` is the set of all the values.
+
+### Modification
+
+- **Compound operators.** The operators `|=`, `&=`, `^=` and `-=` modify the left operand and return
+  a reference to it. The right operand can be a set or one value of the type `Enum`.
+
+### Iteration
+
+- **Range.** A set is a bidirectional range and satisfies the concepts
+  `std::ranges::bidirectional_range` and `std::ranges::sized_range`. So a set can be passed to
+  the views of the header `<ranges>` and to the algorithms of the namespace `std::ranges`.
+- **Order.** Iteration yields the values the set holds as `Enum` in ascending order. The member
+  functions `cbegin()` and `cend()` return the same iterators as `begin()` and `end()`.
+- **Reverse order.** The member function `rbegin()` returns a reverse iterator to the greatest value
+  the set holds, and the member function `rend()` returns a reverse iterator past the least one.
+  The reverse iterators yield the values in descending order.
+- **Dereference.** Dereferencing an iterator returns a value rather than a reference into the set.
+  So the set cannot be modified through an iterator, and the types `iterator` and `const_iterator`
+  are one type.
+- **Member types of the iterator.** The member types `value_type` and `reference` of the iterator
+  name `Enum`, the member type `pointer` names `void`, and the member type `difference_type` names
+  `std::ptrdiff_t`.
+- **Category.** The iterator satisfies the concept `std::bidirectional_iterator`, and its member
+  types `iterator_concept` and `iterator_category` name `std::bidirectional_iterator_tag`. So
+  a function that reads the category of an iterator, such as `std::prev`, moves this iterator
+  backward correctly.
+- **Reference to `*it`.** The member type `iterator_category` places the iterator in the category
+  Cpp17BidirectionalIterator, whose requirements the standard sets apart from the concepts. Those
+  requirements demand that the dereference return a reference, while the dereference of this
+  iterator returns a value. So the iterator should not be passed to an algorithm that keeps
+  a reference or a pointer to `*it`.
+- **Validity.** Any change of the set invalidates all the iterators of that set.
+- **Default iterator.** An iterator built by the default constructor belongs to no set. Such
+  an iterator can only be compared with another such iterator, copied, assigned and destroyed.
+
+### Comparison
+
+- **Equality.** Two sets are equal when they hold the same values. The operator `!=` is the negation
+  of the operator `==`.
+- **No order.** The operator `<=>` is not declared, since inclusion of sets is a partial order that
+  the member function `all_of(other)` already checks, and an order by bits means nothing for
+  an enumeration.
+
+## Examples
+
+Declaring the enumeration and the type of a set of its values:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp declare -->
 ```cpp
 enum class permission
 {
-    read,    // bit 0
-    write,   // bit 1
-    execute, // bit 2
-    remove,  // bit 3
+    read,
+    write,
+    execute,
+    remove,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
+```
 
-// The set the others are measured against. A flags knows its storage width, not which
-// values an enumeration declares, so a caller who needs the whole set names it.
+Declaring the set of all the values, so that the build fails as soon as an enumerator out of range
+is added to it:
+
+<!-- snippet: example/flags/common/flags_common_example.cpp universe -->
+```cpp
 constexpr permissions all_permissions{
     permission::read, permission::write, permission::execute, permission::remove};
 ```
 
-A braced empty list selects the default constructor and holds nothing. Passing a
-value whose ordinal is `>= BitCount` throws `std::out_of_range`.
+Choosing the width of the set:
 
-The second template parameter sets the storage width; use it when the default of
-32 bits is not the right size:
-
+<!-- snippet: example/flags/common/flags_common_example.cpp width -->
 ```cpp
-using small = scl::flags<permission, 4>; // 4-bit storage
+using small_permissions = scl::flags<permission, 4>;
+
+static_assert(small_permissions::capacity() == 4);
+static_assert(permissions::capacity() == 32);
 ```
 
-### Membership and predicates
-
-`all_of` / `any_of` / `none_of` take either a pack of values or another `flags`, which is
-how a subset, an intersection and a disjoint pair are spelled. An empty pack is vacuously
-true for `all_of` and `none_of`, false for `any_of`. There is no "holds every value" query:
-which values count as *every* one is the caller's to name, and `all_of` asks against that
-set.
+Asking whether a set holds given values or the values of another set:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp membership -->
 ```cpp
@@ -93,41 +308,43 @@ static_assert(granted.all_of(permission::read, permission::write));
 static_assert(granted.any_of(permission::write, permission::execute));
 static_assert(granted.none_of(permission::remove));
 
-static_assert(granted.all_of(permissions{permission::read}));    // subset
-static_assert(granted.any_of(permissions{permission::write}));   // intersection
-static_assert(granted.none_of(permissions{permission::remove})); // disjoint
+static_assert(granted.all_of(permissions{permission::read}));
+static_assert(granted.any_of(permissions{permission::write}));
+static_assert(granted.none_of(permissions{permission::remove}));
 
 static_assert(granted.any());
 static_assert(!granted.none());
-static_assert(!granted.all_of(all_permissions)); // two flags of the four
+static_assert(!granted.all_of(all_permissions));
 static_assert(granted.size() == 2);
 ```
 
-### Combination
+Passing one value where a set is expected:
 
-Union, intersection, symmetric difference and difference come in the set-set and the
-set-`Enum` form, each with a compound counterpart. Every one of them is closed over the
-values the operands hold.
+<!-- snippet: example/flags/common/flags_common_example.cpp convert -->
+```cpp
+constexpr bool allows(permissions held, permissions required) { return held.all_of(required); }
 
-There is no complement operator. A complement is taken against the set of all values, and
-a `flags` knows only `capacity()` — its storage width, which an enumeration is free to
-underfill or to spread its enumerators across. Complementing over the width would hand
-back ordinals no enumerator names. Name that set instead, and subtract from it.
+static_assert(allows(granted, permission::read));
+static_assert(permissions{permission::read} == permission::read);
+static_assert(granted != permission::read);
+```
+
+Combining sets:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp algebra -->
 ```cpp
 constexpr permissions required{permission::read, permission::execute};
 
-static_assert((granted | required) == permissions{permission::read, permission::write, permission::execute});
+constexpr permissions granted_or_required{permission::read, permission::write, permission::execute};
+
+static_assert((granted | required) == granted_or_required);
 static_assert((granted & required) == permissions{permission::read});
 static_assert((granted ^ required) == permissions{permission::write, permission::execute});
 static_assert((granted - required) == permissions{permission::write});
-static_assert((granted | permission::remove).size() == 3); // flags-Enum form
+static_assert((granted | permission::remove).size() == 3);
 
-// A complement is taken against a named set, never against the storage width.
 static_assert((all_permissions - granted) == permissions{permission::execute, permission::remove});
 
-// The compound forms mutate in place, so they need an object rather than a constant.
 constexpr permissions effective = [] {
     permissions result{permission::read};
     result |= permission::write;
@@ -137,35 +354,27 @@ constexpr permissions effective = [] {
 static_assert(effective == permissions{permission::write});
 ```
 
-### Iteration
-
-`flags` is a bidirectional range over the values it holds, as `Enum` in ascending
-ordinal order. `size()` is how many it holds, distinct from the static `capacity()`,
-which is the storage width.
+Iterating the values a set holds in both directions:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp iteration -->
 ```cpp
-// Iterating yields the set flags as Enum values, ascending by ordinal; the reverse
-// iterators walk the same flags back. size() counts them, capacity() is the bit width.
-static void print_flags(permissions const & flags)
+static void print(permissions const & set)
 {
-    for (permission const flag : flags)
-        ::std::cout << ' ' << static_cast<int>(flag);
-    ::std::cout << " |";
+    for (permission const value : set)
+        std::cout << ' ' << static_cast<int>(value);
+    std::cout << " |";
 
-    for (auto it = flags.rbegin(); it != flags.rend(); ++it)
-        ::std::cout << ' ' << static_cast<int>(*it);
+    for (auto it = set.rbegin(); it != set.rend(); ++it)
+        std::cout << ' ' << static_cast<int>(*it);
 
-    ::std::cout << " (" << flags.size() << " of " << permissions::capacity() << ")\n";
+    std::cout << " (" << set.size() << " of " << permissions::capacity() << ")\n";
 }
 ```
 
-Because it models `std::ranges::bidirectional_range` and `std::ranges::sized_range`,
-`flags` composes with the `<ranges>` views and algorithms.
-
 ## See also
 
-- [`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp) —
-  the program these blocks come from: membership and predicates, set algebra
-  between two sets, and iteration in both directions.
-- [Russian documentation](../../ru/flags/flags.md)
+- [`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp)
+
+---
+
+[Back to the group](index.md) | [Back to the main page](../Main.md)

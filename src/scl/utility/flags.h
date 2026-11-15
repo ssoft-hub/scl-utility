@@ -2,7 +2,7 @@
 
 /**
  * @file flags.h
- * @brief Type-safe set of enumeration values, one bit per enumerator.
+ * @brief The class template ::scl::flags, a set of enumeration values held as one bit per value.
  * @ingroup scl_utility_flags
  */
 
@@ -26,7 +26,7 @@
 
 /**
  * @defgroup scl_utility_flags ScL Flags
- * @brief Type-safe set `scl::flags` of the values of an enumeration.
+ * @brief A set of values of an enumeration in place of a bit mask of an integer type.
  */
 
 namespace scl::detail
@@ -415,507 +415,478 @@ namespace scl
 /**
  * @class scl::flags
  * @ingroup scl_utility_flags
- * @brief Type-safe set of enumeration values, each held as the bit at its
- *        enumerator ordinal
+ * @brief Set of values of an enumeration, held as one bit per value.
  *
- * A `flags` holds the enum values put into it.  It stores them as one bit per
- * enumerator — the bit index of a value equals the enumerator's underlying value
- * (`One == 0`, `Two == 1`, ...), so enumerators need no explicit values — in a
- * `std::array<std::byte>` sized to `BitCount`, which keeps every operation
- * usable in constant evaluation on the C++20 baseline (unlike `std::bitset`,
- * whose query and mutate members are not `constexpr` until C++23).
+ * A set holds the values of the enumeration `Enum` put into it. The underlying value of
+ * an enumerator numbers its bit: the enumerator of value `0` takes the first bit, the enumerator of
+ * value `1` takes the second, and so on, so the enumerators need no values written as powers of
+ * two. The set can hold `BitCount` values, and every member is `constexpr`, so a set is built,
+ * combined and iterated both at run time and in constant evaluation.
  *
- * The type is a bidirectional range over the values it holds: iterating yields
- * them as `Enum` in ascending ordinal order, so it composes with the `<ranges>`
- * views and algorithms.  `size()` is how many it holds; `capacity()` is the fixed
- * bit width of the storage, which bounds the valid ordinals and nothing else.
+ * The value of an enumerator is in range when it is not negative and is less than `BitCount`.
+ * Every member function and every operator that receives a value out of range rejects it instead
+ * of answering as if the set did not hold it, and the member functions `all_of`, `any_of` and
+ * `none_of` check every given value, even where an earlier value already decides the answer.
+ * An enumerator added to the enumeration beyond the width of the set is therefore reported where
+ * a program first passes it to a set. Such a call does not compile in constant evaluation, so
+ * the build fails as soon as such an enumerator joins a `constexpr` set of all the values, such as
+ * the one the example below declares. It throws `std::out_of_range` at run time, and it ends
+ * the program through `std::abort()` where @ref SCL_HAS_EXCEPTIONS is `0`. The exceptions
+ * the members below list describe the build with exceptions.
  *
- * Every operation is closed over the values a caller has put in: union,
- * intersection, symmetric difference and difference each yield values one of the
- * operands already held.  This is why there is no complement operator.  A
- * complement needs the set of all values, the type knows only `capacity()`, and
- * the two are not the same thing: an enumeration may declare fewer enumerators
- * than `capacity()` bits or spread them apart, and complementing over the width
- * would then produce ordinals no enumerator names.  Name that set instead, as a
- * `flags` holding the values that belong to it: `all_values - held` is what a
- * complement is meant to be, and `all_values ^ held` answers the same where
- * `held` is a subset of `all_values`.  For the same reason there is no "are all
- * values held" query: `all_of(all_values)` asks it against the set the caller
- * names.
+ * A set is written `scl::flags<Enum>{A, B}` for a scoped and for an unscoped enumeration alike.
+ * `Enum` cannot be deduced from the arguments, so the type has to be spelled out. The expression
+ * `A | B` builds no set, since it yields an integer over an unscoped enumeration, and no
+ * constructor takes an integer, while over a scoped enumeration the expression does not compile.
+ * `A | B` yields one value of the enumeration where the program declares an operator `|` that
+ * returns the enumeration, and the set then holds that one value rather than `A` and `B`. A single
+ * value converts to a set implicitly, so a function that takes a set accepts one value as well.
  *
- * Any enumeration is accepted: nothing here depends on the enumeration being
- * scoped, only on the underlying value of an enumerator.  A set is spelled
- * `flags<Enum>{A, B}` for either kind - `Enum` occurs only inside the parameter
- * pack, so it is never deduced - and `A | B` builds none: over an unscoped
- * enumeration it is an integer, which no constructor takes, and over a scoped
- * one it does not compile.  An enumerator whose ordinal is `>= BitCount` is out of
- * range: every member that takes it throws `std::out_of_range` at runtime and is
- * ill-formed in constant evaluation.
+ * Union, intersection, symmetric difference and difference yield only values that one of their
+ * operands holds, and the set has no complement, since a complement needs the set of all
+ * the values, while the type carries only its width and nothing about the enumerators, and
+ * an enumeration may declare fewer enumerators than `BitCount` or leave gaps between their values.
+ * The difference of a set of all the values the caller names and the set at hand gives
+ * the complement instead.
  *
- * Where @ref SCL_HAS_EXCEPTIONS is `0` the same call ends the program through
- * `std::abort()` instead, and stays ill-formed in constant evaluation.  Every
- * `@throws` clause below describes the build that has exceptions.
+ * A set is a bidirectional range of the values it holds, and iteration yields them as `Enum` in
+ * ascending order of their values, so the set works with the views and the algorithms of
+ * `<ranges>`.
  *
- * @tparam Enum      Enumeration whose enumerators name the values held.
- * @tparam BitCount Storage width in bits (default 32); valid ordinals are `[0, BitCount)`.
+ * @snippet flags/common/flags_common_example.cpp declare
+ * @snippet flags/common/flags_common_example.cpp universe
+ * @snippet flags/common/flags_common_example.cpp membership
+ * @snippet flags/common/flags_common_example.cpp algebra
  *
- * @par Example
- * @code
- * enum class flag_number { One, Two, Three };
- * using flag_numbers = ::scl::flags<flag_number>;
- *
- * constexpr flag_numbers f{flag_number::One, flag_number::Two};
- * static_assert(f[flag_number::One]);
- * static_assert(f.all_of(flag_number::One, flag_number::Two));
- * static_assert(f.size() == 2);
- * @endcode
+ * @tparam Enum     Enumeration whose values the set holds.
+ * @tparam BitCount Width of the set, the number of values it can hold, 32 by default.
  */
-
-// -----------------------------------------------------------------------------
-// Member types and constants
-// -----------------------------------------------------------------------------
 
 /**
  * @typedef scl::flags::enum_type
- * @brief The enumeration this set is built over (same as `Enum`).
+ * @brief The enumeration whose values the set holds, `Enum`.
  */
 
 /**
  * @typedef scl::flags::value_type
- * @brief Element type produced when iterating the set flags (same as `Enum`).
+ * @brief The type iteration yields, `Enum`.
  */
 
 /**
  * @typedef scl::flags::size_type
- * @brief Unsigned integer type for flag counts and ordinals.
+ * @brief The unsigned integer type of a count of values and of the width, `std::size_t`.
  */
 
 /**
  * @typedef scl::flags::difference_type
- * @brief Signed integer type for iterator distances.
+ * @brief The signed integer type of a distance between two iterators, `std::ptrdiff_t`.
  */
 
 /**
  * @typedef scl::flags::iterator
- * @brief Bidirectional iterator over the set flags (alias of `const_iterator`).
+ * @brief The iterator over the values the set holds, the same type as `const_iterator`.
+ *
+ * Dereferencing an iterator returns a value rather than a reference into the set, so no iterator
+ * writes into a set.
  */
 
 /**
  * @typedef scl::flags::reverse_iterator
- * @brief Reverse bidirectional iterator over the set flags.
+ * @brief The iterator over the values the set holds in descending order of their values.
  */
 
 /**
  * @typedef scl::flags::const_reverse_iterator
- * @brief Immutable reverse iterator over the set flags (same as `reverse_iterator`).
+ * @brief The same type as `reverse_iterator`.
  */
 
 /**
  * @fn scl::flags::capacity()
- * @brief Returns the storage width in bits, equal to `BitCount`.
+ * @brief Returns the width of the set, `BitCount`.
  *
- * The width bounds the ordinals a set can hold and differs from `size()` and from the number
- * of enumerators the enumeration declares.
+ * The width bounds the values a set can hold. It differs from `size()`, which counts the values
+ * the set holds, and from the number of enumerators the enumeration declares.
  *
  * @return `BitCount`.
  */
 
-// -----------------------------------------------------------------------------
-// Construction
-// -----------------------------------------------------------------------------
-
 /**
  * @fn scl::flags::flags()
- * @brief Constructs an empty set with no flags set.
+ * @brief Constructs an empty set.
+ *
+ * An empty braced list, `scl::flags<Enum>{}`, invokes this constructor as well.
  */
 
 /**
  * @fn scl::flags::flags(Values... values)
- * @brief Constructs a set with the given flags set.
+ * @brief Constructs a set that holds the given values.
  *
- * Accepts zero or more `Enum` values; each sets the bit at its ordinal.  A
- * braced empty list selects the default constructor instead.  Passing a value
- * whose ordinal is `>= BitCount` is out of range (see the class description).
+ * Each argument has the type `Enum` exactly, so an integer or a value of another enumeration does
+ * not compile. The constructor is not `explicit`, so a single value converts to a set implicitly.
  *
- * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
- * @param  values  Flags to set.
- * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
- *                              (ill-formed in constant evaluation).
- *
- * @par Example
- * @code
- * flag_numbers none{};                                   // no flags
- * flag_numbers one{flag_number::One};                    // single flag
- * flag_numbers many{flag_number::One, flag_number::Two}; // several flags
- * @endcode
+ * @tparam Values Types of the values, each of them `Enum`.
+ * @param  values Values the set holds.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
-
-// -----------------------------------------------------------------------------
-// Comparison
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::operator==(flags const & other) const
- * @brief Returns `true` when both sets hold exactly the same flags.
- * @param other  Set to compare against.
- * @return `true` on bit-for-bit equality; `!=` is synthesised from this.
+ * @brief Tells whether two sets hold the same values.
+ *
+ * The operator `!=` is its negation. A value on either side converts to a set that holds only
+ * that value, so `set == value` is true when the set holds that value and no other.
+ *
+ * @param other Set to compare with.
+ * @return `true` if both sets hold the same values.
  */
-
-// -----------------------------------------------------------------------------
-// Element access
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::operator[](Enum value) const
- * @brief Tests whether a single flag is set.
- * @param  value  Flag to test.
- * @return `true` if @p value is set.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`
- *                              (ill-formed in constant evaluation).
+ * @brief Tells whether the set holds a value.
+ * @param value Value to look for.
+ * @return `true` if the set holds @p value.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
-
-// -----------------------------------------------------------------------------
-// Predicate queries
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::all_of(Values... values) const
- * @brief Returns `true` when every listed flag is set.
- *
- * An empty pack is vacuously `true`.
- *
- * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
- * @param  values  Flags to test.
- * @return `true` if all of @p values are set.
- * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
- *                              (ill-formed in constant evaluation).
- *
- * @par Example
- * @code
- * constexpr flag_numbers f{flag_number::One, flag_number::Two};
- * static_assert( f.all_of(flag_number::One, flag_number::Two));
- * static_assert(!f.all_of(flag_number::Three));
- * static_assert( f.all_of());                            // vacuously true
- * @endcode
+ * @brief Tells whether the set holds every given value.
+ * @tparam Values Types of the values, each of them `Enum`.
+ * @param  values Values to look for.
+ * @return `true` if the set holds each of @p values; `true` for no values.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::any_of(Values... values) const
- * @brief Returns `true` when at least one listed flag is set.
- * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
- * @param  values  Flags to test.
- * @return `true` if any of @p values is set; an empty pack is `false`.
- * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
- *                              (ill-formed in constant evaluation).
+ * @brief Tells whether the set holds at least one given value.
+ * @tparam Values Types of the values, each of them `Enum`.
+ * @param  values Values to look for.
+ * @return `true` if the set holds one of @p values or more; `false` for no values.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::none_of(Values... values) const
- * @brief Returns `true` when none of the listed flags is set.
- * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
- * @param  values  Flags to test.
- * @return `true` if none of @p values is set; an empty pack is `true`.
- * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
- *                              (ill-formed in constant evaluation).
+ * @brief Tells whether the set holds none of the given values.
+ * @tparam Values Types of the values, each of them `Enum`.
+ * @param  values Values to look for.
+ * @return `true` if the set holds no value of @p values; `true` for no values.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::all_of(flags const & other) const
- * @brief Returns `true` when @p other is a subset of this set.
- * @param other  Set whose flags must all be held here.
- * @return `true` if every flag of @p other is set (`(*this & other) == other`).
+ * @brief Tells whether the set holds every value of another set.
+ * @param other Set whose values to look for.
+ * @return `true` if @p other is a subset of this set.
  */
 
 /**
  * @fn scl::flags::any_of(flags const & other) const
- * @brief Returns `true` when the two sets share at least one set flag.
- * @param other  Set to intersect with.
- * @return `true` if the intersection is non-empty.
+ * @brief Tells whether the set and another set hold a common value.
+ * @param other Set whose values to look for.
+ * @return `true` if the intersection of the two sets is not empty.
  */
 
 /**
  * @fn scl::flags::none_of(flags const & other) const
- * @brief Returns `true` when the two sets share no set flag.
- * @param other  Set to test disjointness against.
- * @return `true` if the intersection is empty.
+ * @brief Tells whether the set and another set hold no common value.
+ * @param other Set whose values to look for.
+ * @return `true` if the intersection of the two sets is empty.
  */
-
-// -----------------------------------------------------------------------------
-// Whole-set queries
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::any() const
- * @brief Returns `true` when at least one bit is set.
- * @return `true` if any of the `BitCount` bits is set.
+ * @brief Tells whether the set holds a value.
+ * @return `true` if the set is not empty.
  */
 
 /**
  * @fn scl::flags::none() const
- * @brief Returns `true` when no bit is set.
+ * @brief Tells whether the set holds no value.
  * @return `true` if the set is empty.
  */
 
 /**
  * @fn scl::flags::operator bool() const
- * @brief Contextually converts to `true` when at least one flag is set.
- * @return `any()`; explicit, so it participates only in boolean contexts.
+ * @brief Converts the set to `true` if it holds a value.
+ *
+ * The conversion is `explicit`, so a set converts to `bool` in a condition, as in `if (set)`, and
+ * through `static_cast<bool>(set)`, but not implicitly, as in `bool held = set;`.
+ *
+ * @return The result of `any()`.
  */
-
-// -----------------------------------------------------------------------------
-// Bitwise operators
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::operator|(flags const & other) const
  * @brief Returns the union of the two sets.
- * @param other  Right-hand set.
- * @return A set with the flags of either operand set.
+ * @param other Second operand.
+ * @return A set that holds each value either set holds.
  */
 
 /**
  * @fn scl::flags::operator&(flags const & other) const
  * @brief Returns the intersection of the two sets.
- * @param other  Right-hand set.
- * @return A set with the flags set in both operands.
+ * @param other Second operand.
+ * @return A set that holds each value both sets hold.
  */
 
 /**
  * @fn scl::flags::operator^(flags const & other) const
  * @brief Returns the symmetric difference of the two sets.
- * @param other  Right-hand set.
- * @return A set with the flags set in exactly one operand.
+ * @param other Second operand.
+ * @return A set that holds each value exactly one of the sets holds.
  */
 
 /**
  * @fn scl::flags::operator-(flags const & other) const
  * @brief Returns the difference of the two sets.
- * @param other  Set to subtract.
- * @return A set with the flags set here and not in @p other.
+ * @param other Set whose values to remove.
+ * @return A set that holds each value this set holds and @p other does not.
  */
 
 /**
  * @fn scl::flags::operator|(Enum value) const
- * @brief Returns the union with a single flag.
- * @param value  Flag to add.
- * @return A copy with @p value additionally set.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Returns the union of the set and a set of one value.
+ * @param value Value to add.
+ * @return A copy of the set that holds @p value as well.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::operator&(Enum value) const
- * @brief Returns the intersection with a single flag.
- * @param value  Flag to keep.
- * @return A set holding at most @p value.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Returns the intersection of the set and a set of one value.
+ * @param value Value to keep.
+ * @return A set that holds @p value if this set holds it, and an empty set otherwise.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::operator^(Enum value) const
- * @brief Returns the symmetric difference with a single flag.
- * @param value  Flag to toggle.
- * @return A copy with @p value toggled.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Returns the symmetric difference of the set and a set of one value.
+ * @param value Value to add if the set does not hold it, and to remove if it does.
+ * @return A copy of the set with @p value toggled.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::operator-(Enum value) const
- * @brief Returns the difference with a single flag.
- * @param value  Flag to remove.
- * @return A copy without @p value.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Returns the difference of the set and a set of one value.
+ * @param value Value to remove.
+ * @return A copy of the set without @p value.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
-
-// -----------------------------------------------------------------------------
-// Compound assignment
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::operator|=(flags const & other)
- * @brief Sets the flags of @p other in place (union).
- * @param other  Set to union in.
- * @return `*this`.
+ * @brief Adds the values of another set to this one.
+ * @param other Set whose values to add.
+ * @return This set.
  */
 
 /**
  * @fn scl::flags::operator&=(flags const & other)
- * @brief Keeps only the flags also set in @p other (intersection).
- * @param other  Set to intersect with.
- * @return `*this`.
+ * @brief Keeps in this set only the values another set holds as well.
+ * @param other Set whose values to keep.
+ * @return This set.
  */
 
 /**
  * @fn scl::flags::operator^=(flags const & other)
- * @brief Toggles the flags set in @p other (symmetric difference).
- * @param other  Set to XOR in.
- * @return `*this`.
- */
-
-/**
- * @fn scl::flags::operator|=(Enum value)
- * @brief Sets a single flag in place.
- * @param value  Flag to add.
- * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
- */
-
-/**
- * @fn scl::flags::operator&=(Enum value)
- * @brief Keeps only a single flag in place.
- * @param value  Flag to keep.
- * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
- */
-
-/**
- * @fn scl::flags::operator^=(Enum value)
- * @brief Toggles a single flag in place.
- * @param value  Flag to toggle.
- * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Toggles in this set each value another set holds.
+ * @param other Set whose values to toggle.
+ * @return This set.
  */
 
 /**
  * @fn scl::flags::operator-=(flags const & other)
- * @brief Removes the flags set in @p other in place (difference).
- * @param other  Set to subtract.
- * @return `*this`.
+ * @brief Removes from this set the values another set holds.
+ * @param other Set whose values to remove.
+ * @return This set.
+ */
+
+/**
+ * @fn scl::flags::operator|=(Enum value)
+ * @brief Adds a value to the set.
+ * @param value Value to add.
+ * @return This set.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
+ */
+
+/**
+ * @fn scl::flags::operator&=(Enum value)
+ * @brief Keeps only @p value in the set, or empties the set if it does not hold @p value.
+ * @param value Value to keep.
+ * @return This set.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
+ */
+
+/**
+ * @fn scl::flags::operator^=(Enum value)
+ * @brief Adds a value the set does not hold, or removes one it holds.
+ * @param value Value to toggle.
+ * @return This set.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
 
 /**
  * @fn scl::flags::operator-=(Enum value)
- * @brief Removes a single flag in place.
- * @param value  Flag to remove.
- * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
+ * @brief Removes a value from the set.
+ * @param value Value to remove.
+ * @return This set.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
  */
-
-// -----------------------------------------------------------------------------
-// Size and iteration
-// -----------------------------------------------------------------------------
 
 /**
  * @fn scl::flags::size() const
- * @brief Returns the number of set flags (the range element count).
- * @return The population count; distinct from `capacity()`.
+ * @brief Returns the number of values the set holds.
+ *
+ * The number differs from `capacity()`, which is the width of the set.
+ *
+ * @return The number of values the set holds.
  */
 
 /**
  * @fn scl::flags::begin() const
- * @brief Returns an iterator to the first set flag (lowest ordinal).
- * @return A `const_iterator` positioned at the first set flag.
+ * @brief Returns an iterator to the least value the set holds.
+ * @return An iterator to the first value, or `end()` for an empty set.
  */
 
 /**
  * @fn scl::flags::end() const
- * @brief Returns the past-the-end iterator.
- * @return A `const_iterator` one past the last set flag.
+ * @brief Returns the iterator past the greatest value the set holds.
+ * @return An iterator past the last value.
  */
 
 /**
  * @fn scl::flags::cbegin() const
- * @brief Returns a const iterator to the first set flag.
- * @return Same as `begin()`.
+ * @brief Returns an iterator to the least value the set holds, as `begin()` does.
+ * @return The result of `begin()`.
  */
 
 /**
  * @fn scl::flags::cend() const
- * @brief Returns the const past-the-end iterator.
- * @return Same as `end()`.
+ * @brief Returns the iterator past the greatest value the set holds, as `end()` does.
+ * @return The result of `end()`.
  */
 
 /**
  * @fn scl::flags::rbegin() const
- * @brief Returns a reverse iterator to the last set flag (highest ordinal).
- * @return A `reverse_iterator` positioned at the last set flag.
+ * @brief Returns a reverse iterator to the greatest value the set holds.
+ * @return A reverse iterator to the last value, or `rend()` for an empty set.
  */
 
 /**
  * @fn scl::flags::rend() const
- * @brief Returns the reverse past-the-end iterator.
- * @return A `reverse_iterator` one before the first set flag.
+ * @brief Returns the reverse iterator past the least value the set holds.
+ * @return A reverse iterator past the first value.
  */
 
 /**
  * @class scl::flags::const_iterator
- * @brief Bidirectional iterator over the set flags of a `flags`, in ascending
- *        ordinal order
+ * @brief Bidirectional iterator over the values a set holds, in ascending order of the values.
  *
- * Holds the ordinal of the current set flag; dereference casts it to the `Enum`
- * value.  Advancing scans to the next or previous set bit, so the iterator
- * stays valid only while the `flags` it was obtained from is unchanged —
- * mutating that object invalidates it.
+ * The iterator keeps the value at which it stands, and dereferencing it returns that value as
+ * `Enum`. Moving it forward or back searches the set for the next or the previous value the set
+ * holds, so a change of the set invalidates every iterator into it.
+ *
+ * Dereferencing returns a value, not a reference. The iterator satisfies the concept
+ * `std::bidirectional_iterator`, and its member `iterator_category` names the bidirectional
+ * category as well, so a function that reads the category, such as `std::prev`, steps
+ * the iterator back correctly. The member `iterator_category` refers to the requirements
+ * the standard sets on a bidirectional iterator apart from the concepts, and those requirements
+ * ask dereferencing to return a reference, so an algorithm that keeps a reference or a pointer to
+ * `*it` should not be given this iterator.
  */
 
 /**
  * @typedef scl::flags::const_iterator::iterator_concept
- * @brief Models `std::bidirectional_iterator`.
+ * @brief The tag of the concept the iterator satisfies, `std::bidirectional_iterator_tag`.
  */
 
 /**
  * @typedef scl::flags::const_iterator::iterator_category
- * @brief Legacy bidirectional iterator category tag.
+ * @brief The tag of the category the algorithms read, `std::bidirectional_iterator_tag`.
  */
 
 /**
  * @typedef scl::flags::const_iterator::value_type
- * @brief The set flag produced on dereference (`Enum`).
- */
-
-/**
- * @typedef scl::flags::const_iterator::pointer
- * @brief No pointer type is exposed (`void`); the iterator yields prvalues.
+ * @brief The type of a value the iterator yields, `Enum`.
  */
 
 /**
  * @typedef scl::flags::const_iterator::reference
- * @brief Dereference result — an `Enum` prvalue, returned by value.
+ * @brief The type dereferencing returns, `Enum` by value.
+ */
+
+/**
+ * @typedef scl::flags::const_iterator::pointer
+ * @brief No pointer type, `void`, since dereferencing returns a value.
  */
 
 /**
  * @typedef scl::flags::const_iterator::difference_type
- * @brief Signed integer type for iterator distances.
+ * @brief The signed integer type of a distance between two iterators, `std::ptrdiff_t`.
  */
 
 /**
  * @fn scl::flags::const_iterator::const_iterator()
- * @brief Constructs a singular iterator owning no flags, as the forward
- *        iterator requirements demand. Comparable, but not dereferenceable.
+ * @brief Constructs an iterator that belongs to no set.
+ *
+ * Such an iterator may only be compared with another default-constructed iterator, copied,
+ * assigned and destroyed.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator*() const
- * @brief Returns the flag at the current position.
- * @return The `Enum` value whose ordinal is the current position.
+ * @brief Returns the value at which the iterator stands.
+ * @return The value, of the type `Enum`.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator++()
- * @brief Advances to the next set flag (pre-increment).
- * @return `*this`.
+ * @brief Moves the iterator to the next value the set holds.
+ * @return This iterator.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator++(int)
- * @brief Advances to the next set flag (post-increment).
- * @return The iterator's value before advancing.
+ * @brief Moves the iterator to the next value the set holds, and returns its old position.
+ * @return The iterator as it stood before the move.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator--()
- * @brief Steps back to the previous set flag (pre-decrement).
- * @return `*this`.
+ * @brief Moves the iterator to the previous value the set holds.
+ * @return This iterator.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator--(int)
- * @brief Steps back to the previous set flag (post-decrement).
- * @return The iterator's value before stepping back.
+ * @brief Moves the iterator to the previous value the set holds, and returns its old position.
+ * @return The iterator as it stood before the move.
  */
 
 /**
  * @fn scl::flags::const_iterator::operator==(const_iterator const & other) const
- * @brief Compares iterator positions.
- * @param other  Iterator to compare against.
- * @return `true` when both are at the same position; `!=` is synthesised.
+ * @brief Tells whether two iterators stand at the same value.
+ *
+ * The operator `!=` is its negation.
+ *
+ * @param other Iterator to compare with.
+ * @return `true` if both iterators stand at the same value.
  */

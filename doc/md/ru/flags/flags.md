@@ -1,90 +1,305 @@
-# Flags
+# Множество значений перечисления
 
-Типобезопасное множество значений перечисления.
+Объект типа `scl::flags<Enum>` хранит множество значений перечисления `Enum` вместо битовой маски
+целого типа. Каждое значение занимает один бит, номер которого равен самому значению,
+поэтому перечислителям не нужны значения, равные степеням двойки. Операторы алгебры множеств
+вычисляют объединение, пересечение, симметрическую разность и разность множеств, а хранимые значения
+перебираются как диапазон. Все операции над множеством можно выполнять и во время выполнения
+программы, и во время её компиляции.
 
 - Заголовок: `#include <scl/utility/flags.h>`
 
-## Обзор
+```cpp
+namespace scl
+{
+    template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
+    class flags
+    {
+    public:
+        class const_iterator;
 
-`scl::flags<Enum, BitCount>` хранит помещённые в него значения перечисления, по
-одному биту на перечислитель: индекс бита равен подлежащему значению перечислителя
-(`One == 0`, `Two == 1`, ...), поэтому явные значения перечислителям не нужны.
-Множества комбинируются операторами, а не приведением к подлежащему целому.
+        using enum_type = Enum;
+        using value_type = Enum;
+        using size_type = ::std::size_t;
+        using difference_type = ::std::ptrdiff_t;
+        using iterator = const_iterator;
+        using reverse_iterator = ::std::reverse_iterator<const_iterator>;
+        using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
-Биты хранятся в `std::array<std::byte>` размером под `BitCount` (по умолчанию 32),
-поэтому все операции пригодны для вычисления на этапе компиляции на базовом
-уровне C++20 — в отличие от `std::bitset`, чьи операции запроса и изменения стали
-`constexpr` лишь в C++23.
+        [[nodiscard]] static constexpr size_type capacity() noexcept;
 
-`scl::flags` принимает любое перечисление — и `enum class`, и обычное `enum`: параметр
-шаблона ограничен концептом `scl::concepts::enum_type`, а реализации нужно лишь
-подлежащее значение перечислителя. И в том, и в другом случае множество записывают
-одинаково — `flags<Enum>{A, B}`: `Enum` встречается только внутри пакета параметров и
-потому не выводится. Выражение `A | B` множества не даёт: у обычного перечисления это
-целое, которое не принимает ни один конструктор, а над `enum class` такое выражение
-некорректно.
-Перечислитель с порядковым номером `>= BitCount` находится вне диапазона:
-каждый член, который его получает, выбрасывает исключение `std::out_of_range` во время
-выполнения и некорректен в константном вычислении. Там, где
-[`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) равен `0`, тот же вызов
-завершает программу через `std::abort()`: нарушению предусловия нечего вернуть
-вместо ответа.
+        constexpr flags() noexcept = default;
 
-## Возможности
+        template <::std::same_as<Enum>... Values>
+        constexpr flags(Values... values);
 
-- По одному биту на порядковый номер перечислителя; явные значения не требуются
-- Полностью `constexpr`-пригодно (C++20)
-- Алгебра множеств `| & ^ -` и составные `|= &= ^= -=` в формах множество-множество
-  и множество-`Enum`
-- `operator[]` — проверка принадлежности
-- Предикаты `all_of` / `any_of` / `none_of` над пакетом значений и над другим
-  множеством (подмножество / пересечение / непересечение)
-- Запросы `any` / `none` над всем множеством
-- Двунаправленный диапазон по хранимым значениям, по возрастанию порядкового номера
+        [[nodiscard]] constexpr bool operator==(flags const & other) const noexcept;
 
-## Справочник по API
+        [[nodiscard]] constexpr bool operator[](Enum value) const;
 
-### Конструирование
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool all_of(Values... values) const;
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool any_of(Values... values) const;
+        template <::std::same_as<Enum>... Values>
+        [[nodiscard]] constexpr bool none_of(Values... values) const;
 
-Каждый блок ниже взят из
-[`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp),
-который CI компилирует и запускает, поэтому страница показывает работающий код.
+        [[nodiscard]] constexpr bool all_of(flags const & other) const noexcept;
+        [[nodiscard]] constexpr bool any_of(flags const & other) const noexcept;
+        [[nodiscard]] constexpr bool none_of(flags const & other) const noexcept;
+
+        [[nodiscard]] constexpr bool any() const noexcept;
+        [[nodiscard]] constexpr bool none() const noexcept;
+        [[nodiscard]] constexpr explicit operator bool() const noexcept;
+
+        [[nodiscard]] constexpr flags operator|(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator&(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator^(flags const & other) const noexcept;
+        [[nodiscard]] constexpr flags operator-(flags const & other) const noexcept;
+
+        [[nodiscard]] constexpr flags operator|(Enum value) const;
+        [[nodiscard]] constexpr flags operator&(Enum value) const;
+        [[nodiscard]] constexpr flags operator^(Enum value) const;
+        [[nodiscard]] constexpr flags operator-(Enum value) const;
+
+        constexpr flags & operator|=(flags const & other) noexcept;
+        constexpr flags & operator&=(flags const & other) noexcept;
+        constexpr flags & operator^=(flags const & other) noexcept;
+        constexpr flags & operator-=(flags const & other) noexcept;
+
+        constexpr flags & operator|=(Enum value);
+        constexpr flags & operator&=(Enum value);
+        constexpr flags & operator^=(Enum value);
+        constexpr flags & operator-=(Enum value);
+
+        [[nodiscard]] constexpr size_type size() const noexcept;
+
+        [[nodiscard]] constexpr const_iterator begin() const noexcept;
+        [[nodiscard]] constexpr const_iterator end() const noexcept;
+        [[nodiscard]] constexpr const_iterator cbegin() const noexcept;
+        [[nodiscard]] constexpr const_iterator cend() const noexcept;
+        [[nodiscard]] constexpr reverse_iterator rbegin() const noexcept;
+        [[nodiscard]] constexpr reverse_iterator rend() const noexcept;
+    };
+}
+```
+
+## Семантика
+
+### Параметры шаблона
+
+- **Перечисление.** Параметр `Enum` ограничен концептом
+  [`scl::concepts::enum_type`](../concepts/type_category.md), поэтому принимает перечисление
+  с областью видимости или без неё. Множество использует только числовые значения типа `Enum`,
+  поэтому поведение множества не зависит от вида перечисления.
+- **Ширина.** Параметр `BitCount` задаёт ширину множества, то есть наибольшее число значений,
+  которые оно может хранить. По умолчанию ширина равна 32. Например, множество типа
+  `scl::flags<permission, 4>` может хранить значения от `0` до `3`.
+
+### Типы-члены
+
+Типы-члены множества обозначают следующие типы:
+
+| Тип-член | Тип |
+|---|---|
+| `enum_type` | `Enum`, перечисление множества |
+| `value_type` | `Enum`, тип значений, которые выдаёт перебор |
+| `size_type` | `std::size_t`, тип результата функций-членов `size()` и `capacity()` |
+| `difference_type` | `std::ptrdiff_t`, тип расстояния между итераторами |
+| `iterator`, `const_iterator` | один и тот же тип итератора |
+| `reverse_iterator`, `const_reverse_iterator` | `std::reverse_iterator<const_iterator>` |
+
+- **Имя `enum_type`.** Тип-член `enum_type` совпадает по имени с концептом
+  `scl::concepts::enum_type`, но не является этим концептом.
+- **Один тип итератора.** Типы `iterator` и `const_iterator` совпадают. Причина описана в разделе
+  [Перебор](#перебор).
+
+### Бит значения
+
+- **Номер бита.** Значение перечислителя задаёт номер его бита. Например, перечислители `read`,
+  `write`, `execute` и `remove` перечисления `permission` из примеров ниже имеют значения от `0`
+  до `3` и занимают первые четыре бита.
+- **Значение в диапазоне.** Значение находится в диапазоне, если оно неотрицательно и меньше
+  `BitCount`.
+- **Значение без перечислителя.** Множество принимает и значение, у которого нет перечислителя,
+  например результат приведения `static_cast<permission>(5)`, если это значение находится
+  в диапазоне.
+
+### Значение вне диапазона
+
+- **Отказ.** Значение вне диапазона является ошибкой программы, поэтому каждая функция-член
+  и каждый оператор, которые принимают значение типа `Enum`, отвергают такое значение. Например,
+  для значения, которого множество не хранит, выражение `set[value]` даёт `false`, а для значения
+  вне диапазона не даёт никакого результата.
+- **Результат вызова.** Результат зависит от того, где выполняется вызов:
+
+  | Где выполняется вызов | Результат |
+  |---|---|
+  | в константном вычислении | вызов не компилируется |
+  | во время выполнения | вызов выбрасывает исключение `std::out_of_range` |
+  | во время выполнения, если [`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) раскрывается в `0` | вызов завершает программу через `std::abort()` |
+
+- **Список значений.** Функции-члены `all_of`, `any_of` и `none_of` отвергают значение вне диапазона
+  в любой позиции списка аргументов, даже если результат уже определён предыдущими значениями.
+- **Множество всех значений.** Новый перечислитель вне диапазона можно обнаружить во время
+  компиляции, если объявить рядом с перечислением множество всех его значений как `constexpr`
+  и добавлять в него каждый новый перечислитель. Тогда сборка завершится с ошибкой,
+  как только в это множество будет добавлен перечислитель вне диапазона. Константа `all_permissions`
+  в примерах ниже объявлена таким образом.
+
+### Создание
+
+- **Пустое множество.** Конструктор по умолчанию создаёт пустое множество. Запись
+  `scl::flags<Enum>{}` тоже создаёт пустое множество конструктором по умолчанию.
+- **Множество значений.** Конструктор `flags(Values... values)` создаёт множество
+  из переданных значений, например `scl::flags<permission>{permission::read, permission::write}`.
+- **Тип аргументов.** Каждый аргумент конструктора должен иметь тип `Enum`. Поэтому вызов
+  не компилируется, если аргумент является целым числом или значением другого перечисления.
+- **Явный тип множества.** Тип `Enum` не выводится из аргументов, поэтому тип множества указывается
+  явно. Например, запись `scl::flags{permission::read}` не компилируется.
+- **Выражение `A | B`.** Если `A` и `B` являются перечислителями `Enum`, то выражение `A | B`
+  не создаёт множество из двух значений. Для перечисления без области видимости выражение даёт
+  целое число, а ни один конструктор не принимает целое число, поэтому запись
+  `scl::flags<Enum>{A | B}` не компилируется. Для перечисления с областью видимости само выражение
+  `A | B` не компилируется. Поэтому множество из двух значений записывается
+  как `scl::flags<Enum>{A, B}`.
+- **Оператор `|`, объявленный программой.** Если программа объявляет оператор `|`,
+  который возвращает перечисление, как для битовой маски, то выражение `A | B` даёт одно значение
+  перечисления. Тогда множество хранит это одно значение, а не значения `A` и `B`.
+- **Одно значение.** Конструктор не объявлен как `explicit`, поэтому одно значение неявно
+  преобразуется в множество. Например, функция, которая принимает множество, принимает
+  и одно значение, а сравнение `set == value` истинно, если множество хранит только это значение.
+
+### Запросы
+
+Запросы к множеству `set` возвращают следующие результаты:
+
+| Запрос | Результат |
+|---|---|
+| `set[value]` | `true`, если множество хранит значение `value` |
+| `set.all_of(a, b, ...)` | `true`, если множество хранит каждое из значений |
+| `set.any_of(a, b, ...)` | `true`, если множество хранит хотя бы одно из значений |
+| `set.none_of(a, b, ...)` | `true`, если множество не хранит ни одного из значений |
+| `set.all_of(other)` | `true`, если множество `other` является подмножеством множества `set` |
+| `set.any_of(other)` | `true`, если множества пересекаются |
+| `set.none_of(other)` | `true`, если множества не пересекаются |
+| `set.any()`, `static_cast<bool>(set)` | `true`, если множество хранит хотя бы одно значение |
+| `set.none()` | `true`, если множество пусто |
+| `set.size()` | число хранимых значений |
+| `set.capacity()` | ширина `BitCount` |
+
+- **Вызов без аргументов.** Вызовы `all_of()` и `none_of()` без аргументов возвращают `true`,
+  а вызов `any_of()` без аргументов возвращает `false`.
+- **Запрос о другом множестве.** Запросы, которые принимают другое множество, не выбрасывают
+  исключений, так как множество не хранит значений вне диапазона.
+- **Преобразование в `bool`.** Преобразование объявлено как `explicit`. Поэтому множество
+  преобразуется в `bool` в условии, например `if (set)`, но не преобразуется неявно, например
+  при инициализации `bool held = set;`.
+- **Все значения перечисления.** У множества нет запроса о том, хранит ли оно все значения
+  перечисления, так как тип множества не содержит сведений о перечислителях. Чтобы проверить это,
+  программе следует объявить множество всех значений `all` и вызвать `set.all_of(all)`.
+
+### Алгебра множеств
+
+Операторы над множествами `a` и `b` возвращают следующие множества:
+
+| Оператор | Результат |
+|---|---|
+| `a \| b` | объединение |
+| `a & b` | пересечение |
+| `a ^ b` | симметрическая разность |
+| `a - b` | разность |
+
+- **Значение в правом операнде.** Правым операндом может быть одно значение типа `Enum`.
+  Оно считается множеством из одного значения, поэтому значение вне диапазона отвергается.
+- **Левый операнд.** Операторы объявлены как функции-члены, поэтому левым операндом должно быть
+  множество. Например, запись `permission::write | set` не компилируется.
+- **Нет оператора дополнения.** У множества нет оператора дополнения `~`, так как для дополнения
+  нужно множество всех значений, а тип множества задаёт только ширину. Дополнение по ширине
+  дало бы значения без перечислителей, если перечислителей меньше, чем `BitCount`,
+  или между их значениями есть промежутки. Поэтому дополнение множества `set` вычисляется
+  как разность `all - set`, где `all` является множеством всех значений.
+
+### Изменение множества
+
+- **Составные операторы.** Операторы `|=`, `&=`, `^=` и `-=` изменяют левый операнд и возвращают
+  ссылку на него. Правым операндом может быть множество или одно значение типа `Enum`.
+
+### Перебор
+
+- **Диапазон.** Множество является двунаправленным диапазоном и удовлетворяет концептам
+  `std::ranges::bidirectional_range` и `std::ranges::sized_range`. Поэтому множество можно
+  передавать представлениям заголовочного файла `<ranges>` и алгоритмам пространства имён
+  `std::ranges`.
+- **Порядок.** Перебор выдаёт хранимые значения как `Enum` в порядке возрастания. Функции-члены
+  `cbegin()` и `cend()` возвращают те же итераторы, что и `begin()` и `end()`.
+- **Обратный порядок.** Функция-член `rbegin()` возвращает обратный итератор
+  на наибольшее хранимое значение, а функция-член `rend()` возвращает обратный итератор
+  за наименьшим. Обратные итераторы выдают хранимые значения в порядке убывания.
+- **Разыменование.** Разыменование итератора возвращает значение, а не ссылку на часть множества.
+  Поэтому через итератор нельзя изменить множество, а типы `iterator` и `const_iterator` совпадают.
+- **Типы-члены итератора.** Типы-члены итератора `value_type` и `reference` обозначают `Enum`,
+  тип-член `pointer` обозначает `void`, а тип-член `difference_type` обозначает `std::ptrdiff_t`.
+- **Категория.** Итератор удовлетворяет концепту `std::bidirectional_iterator`, а его типы-члены
+  `iterator_concept` и `iterator_category` обозначают `std::bidirectional_iterator_tag`.
+  Поэтому функция, которая читает категорию итератора, например `std::prev`, правильно перемещает
+  итератор назад.
+- **Ссылка на `*it`.** Тип-член `iterator_category` относит итератор к категории
+  Cpp17BidirectionalIterator, требования которой стандарт задаёт отдельно от концептов.
+  По этим требованиям разыменование должно возвращать ссылку, а разыменование этого итератора
+  возвращает значение. Поэтому итератор не следует передавать алгоритму, который сохраняет ссылку
+  или указатель на `*it`.
+- **Действительность.** Любое изменение множества делает недействительными все итераторы
+  этого множества.
+- **Итератор по умолчанию.** Итератор, созданный конструктором по умолчанию, не относится
+  ни к одному множеству. Такой итератор можно только сравнивать с другим таким же итератором,
+  копировать, присваивать и уничтожать.
+
+### Сравнение
+
+- **Равенство.** Два множества равны, если хранят одни и те же значения. Оператор `!=` является
+  отрицанием оператора `==`.
+- **Нет порядка.** Оператор `<=>` не объявлен, так как включение множеств является
+  частичным порядком и уже проверяется функцией-членом `all_of(other)`, а порядок по битам не имеет
+  смысла для перечисления.
+
+## Примеры
+
+Объявление перечисления и типа множества его значений:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp declare -->
 ```cpp
 enum class permission
 {
-    read,    // bit 0
-    write,   // bit 1
-    execute, // bit 2
-    remove,  // bit 3
+    read,
+    write,
+    execute,
+    remove,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
+```
 
-// The set the others are measured against. A flags knows its storage width, not which
-// values an enumeration declares, so a caller who needs the whole set names it.
+Объявление множества всех значений, чтобы сборка завершалась с ошибкой, как только в него будет
+добавлен перечислитель вне диапазона:
+
+<!-- snippet: example/flags/common/flags_common_example.cpp universe -->
+```cpp
 constexpr permissions all_permissions{
     permission::read, permission::write, permission::execute, permission::remove};
 ```
 
-Пустой фигурный список выбирает конструктор по умолчанию: множество пусто.
-Передача значения с порядковым номером `>= BitCount` выбрасывает исключение
-`std::out_of_range`.
+Выбор ширины множества:
 
-Второй параметр шаблона задаёт ширину хранилища; используйте его, когда 32 бита
-по умолчанию не подходят:
-
+<!-- snippet: example/flags/common/flags_common_example.cpp width -->
 ```cpp
-using small = scl::flags<permission, 4>; // 4-битное хранилище
+using small_permissions = scl::flags<permission, 4>;
+
+static_assert(small_permissions::capacity() == 4);
+static_assert(permissions::capacity() == 32);
 ```
 
-### Принадлежность и предикаты
-
-`all_of` / `any_of` / `none_of` принимают либо пакет значений, либо другой `flags` — так
-записываются подмножество, пересечение и непересечение. Пустой пакет истинен для `all_of`
-и `none_of` и ложен для `any_of`. Запроса «хранит все значения» нет: какие значения считать
-полным множеством, называет вызывающая сторона, и спрашивает о нём тот же `all_of`.
+Запросы о значениях и о другом множестве:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp membership -->
 ```cpp
@@ -95,42 +310,43 @@ static_assert(granted.all_of(permission::read, permission::write));
 static_assert(granted.any_of(permission::write, permission::execute));
 static_assert(granted.none_of(permission::remove));
 
-static_assert(granted.all_of(permissions{permission::read}));    // subset
-static_assert(granted.any_of(permissions{permission::write}));   // intersection
-static_assert(granted.none_of(permissions{permission::remove})); // disjoint
+static_assert(granted.all_of(permissions{permission::read}));
+static_assert(granted.any_of(permissions{permission::write}));
+static_assert(granted.none_of(permissions{permission::remove}));
 
 static_assert(granted.any());
 static_assert(!granted.none());
-static_assert(!granted.all_of(all_permissions)); // two flags of the four
+static_assert(!granted.all_of(all_permissions));
 static_assert(granted.size() == 2);
 ```
 
-### Комбинирование
+Передача одного значения туда, где ожидается множество:
 
-Объединение, пересечение, симметрическая разность и разность существуют в формах
-множество-множество и множество-`Enum`, у каждой есть составной вариант. Все они
-замкнуты на значениях, которые хранят операнды.
+<!-- snippet: example/flags/common/flags_common_example.cpp convert -->
+```cpp
+constexpr bool allows(permissions held, permissions required) { return held.all_of(required); }
 
-Оператора дополнения нет. Дополнение берётся относительно полного множества, а `flags`
-знает только `capacity()` — ширину хранилища, которую перечисление вправе занять не
-полностью или разредить. Дополнение по ширине вернуло бы порядковые номера, которым не
-соответствует ни один перечислитель. Полное множество называется явно, и разность берётся
-от него.
+static_assert(allows(granted, permission::read));
+static_assert(permissions{permission::read} == permission::read);
+static_assert(granted != permission::read);
+```
+
+Операции над множествами:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp algebra -->
 ```cpp
 constexpr permissions required{permission::read, permission::execute};
 
-static_assert((granted | required) == permissions{permission::read, permission::write, permission::execute});
+constexpr permissions granted_or_required{permission::read, permission::write, permission::execute};
+
+static_assert((granted | required) == granted_or_required);
 static_assert((granted & required) == permissions{permission::read});
 static_assert((granted ^ required) == permissions{permission::write, permission::execute});
 static_assert((granted - required) == permissions{permission::write});
-static_assert((granted | permission::remove).size() == 3); // flags-Enum form
+static_assert((granted | permission::remove).size() == 3);
 
-// A complement is taken against a named set, never against the storage width.
 static_assert((all_permissions - granted) == permissions{permission::execute, permission::remove});
 
-// The compound forms mutate in place, so they need an object rather than a constant.
 constexpr permissions effective = [] {
     permissions result{permission::read};
     result |= permission::write;
@@ -140,35 +356,27 @@ constexpr permissions effective = [] {
 static_assert(effective == permissions{permission::write});
 ```
 
-### Итерация
-
-`flags` — двунаправленный диапазон по хранимым значениям: они выдаются как `Enum`
-по возрастанию порядкового номера. `size()` — сколько значений хранится, в отличие
-от статической функции `capacity()`, которая возвращает ширину хранилища.
+Перебор хранимых значений в обоих направлениях:
 
 <!-- snippet: example/flags/common/flags_common_example.cpp iteration -->
 ```cpp
-// Iterating yields the set flags as Enum values, ascending by ordinal; the reverse
-// iterators walk the same flags back. size() counts them, capacity() is the bit width.
-static void print_flags(permissions const & flags)
+static void print(permissions const & set)
 {
-    for (permission const flag : flags)
-        ::std::cout << ' ' << static_cast<int>(flag);
-    ::std::cout << " |";
+    for (permission const value : set)
+        std::cout << ' ' << static_cast<int>(value);
+    std::cout << " |";
 
-    for (auto it = flags.rbegin(); it != flags.rend(); ++it)
-        ::std::cout << ' ' << static_cast<int>(*it);
+    for (auto it = set.rbegin(); it != set.rend(); ++it)
+        std::cout << ' ' << static_cast<int>(*it);
 
-    ::std::cout << " (" << flags.size() << " of " << permissions::capacity() << ")\n";
+    std::cout << " (" << set.size() << " of " << permissions::capacity() << ")\n";
 }
 ```
 
-Поскольку `flags` моделирует `std::ranges::bidirectional_range` и
-`std::ranges::sized_range`, он совместим с представлениями и алгоритмами `<ranges>`.
-
 ## Смотрите также
 
-- [`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp) —
-  программа, из которой взяты блоки: принадлежность и предикаты, алгебра множеств
-  над двумя множествами и обход в обе стороны.
-- [Английская документация](../../en/flags/flags.md)
+- [`example/flags/common/flags_common_example.cpp`](../../../../example/flags/common/flags_common_example.cpp)
+
+---
+
+[К группе](index.md) | [К главной странице](../Main.md)
