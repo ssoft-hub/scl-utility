@@ -6,13 +6,13 @@ A type-safe set of enumeration values.
 
 ## Overview
 
-`scl::flags<Enum, bit_count>` holds the enum values put into it and stores them
+`scl::flags<Enum, BitCount>` holds the enum values put into it and stores them
 as one bit per enumerator: the bit index of a value equals the enumerator's
 underlying value (`One == 0`, `Two == 1`, ...), so enumerators need no explicit
 values. Sets combine through operators, never through a cast to the underlying
 integer.
 
-The bits live in a `std::array<std::byte>` sized to `bit_count` (default 32), so
+The bits live in a `std::array<std::byte>` sized to `BitCount` (default 32), so
 every operation is usable in constant evaluation on the C++20 baseline — unlike
 `std::bitset`, whose query and mutate members only became `constexpr` in C++23.
 
@@ -22,7 +22,7 @@ but the underlying value of an enumerator. A set is spelled `flags<Enum>{A, B}` 
 either kind, since `Enum` occurs only inside the parameter pack and is never deduced.
 `A | B` builds no set: over an unscoped enumeration it is an integer, which no
 constructor takes, and over a scoped one it does not compile.
-An enumerator whose ordinal is `>= bit_count` is out of range:
+An enumerator whose ordinal is `>= BitCount` is out of range:
 the constructor and `operator[]` throw `std::out_of_range` at runtime and are
 ill-formed in constant evaluation. The predicate queries never throw — an
 out-of-range ordinal simply reads as not held. Where
@@ -68,7 +68,7 @@ constexpr permissions all_permissions{
 ```
 
 A braced empty list selects the default constructor and holds nothing. Passing a
-value whose ordinal is `>= bit_count` throws `std::out_of_range`.
+value whose ordinal is `>= BitCount` throws `std::out_of_range`.
 
 The second template parameter sets the storage width; use it when the default of
 32 bits is not the right size:

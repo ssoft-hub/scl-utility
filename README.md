@@ -86,7 +86,7 @@ Every group has its own umbrella header; `#include <scl/utility.h>` pulls in all
   - `key<Hasher>` — strongly-typed hash value; usable as `switch`/`case` label,
     STL unordered container key, and non-type template parameter (C++20 NTTP)
 - **Flags** — type-safe set of enumeration values (`#include <scl/utility/flags.h>`):
-  - `flags<Enum, bit_count>` — one bit per enumerator ordinal; `constexpr`-capable
+  - `flags<Enum, BitCount>` — one bit per enumerator ordinal; `constexpr`-capable
   - set algebra `| & ^ -` and compound `|= &= ^= -=` (set and single-value forms),
     `operator[]` membership test
   - `all_of`/`any_of`/`none_of` predicates (packs of values and whole-set

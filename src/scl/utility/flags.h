@@ -38,7 +38,7 @@ namespace scl::detail
     inline void reject_flag_ordinal()
     {
 #if SCL_HAS_EXCEPTIONS
-        throw ::std::out_of_range("scl::flags: enumerator ordinal exceeds bit_count");
+        throw ::std::out_of_range("scl::flags: enumerator value out of range");
 #else
         ::std::abort();
 #endif
@@ -47,9 +47,7 @@ namespace scl::detail
 
 namespace scl
 {
-    template <
-        concepts::enum_type Enum,
-        ::std::size_t bit_count = 32> // NOLINT(readability-identifier-naming)
+    template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
     class flags
     {
     public:
@@ -64,10 +62,10 @@ namespace scl
         using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
     public:
-        static constexpr ::std::size_t capacity = bit_count;
+        static constexpr ::std::size_t capacity = BitCount;
 
     private:
-        static constexpr ::std::size_t byte_count = (bit_count + 7) / 8;
+        static constexpr ::std::size_t byte_count = (BitCount + 7) / 8;
         ::std::array<::std::byte, byte_count> m_bits{};
 
     public:
@@ -89,8 +87,8 @@ namespace scl
         constexpr bool operator[](Enum value) const
         {
             auto const bit = ordinal(value);
-            if (bit >= bit_count)
-                detail::reject_flag_ordinal();
+            if (bit >= BitCount)
+                ::scl::detail::reject_flag_ordinal();
             return has_bit(bit);
         }
 
@@ -247,7 +245,7 @@ namespace scl
         [[nodiscard]]
         constexpr const_iterator end() const noexcept
         {
-            return {this, bit_count};
+            return {this, BitCount};
         }
 
         [[nodiscard]]
@@ -283,27 +281,27 @@ namespace scl
 
         constexpr void set_bit(::std::size_t position)
         {
-            if (position >= bit_count)
-                detail::reject_flag_ordinal();
+            if (position >= BitCount)
+                ::scl::detail::reject_flag_ordinal();
             m_bits[position / 8] |= (::std::byte{1} << (position % 8));
         }
 
         [[nodiscard]]
         constexpr bool has_bit(::std::size_t position) const noexcept
         {
-            return position < bit_count &&
+            return position < BitCount &&
                 (m_bits[position / 8] & (::std::byte{1} << (position % 8))) != ::std::byte{};
         }
 
-        // Padding above `bit_count` is masked off here, so a scan over whole bytes cannot
+        // Padding above `BitCount` is masked off here, so a scan over whole bytes cannot
         // report a position outside the mask even if a padding bit were ever set.
         [[nodiscard]]
         constexpr ::std::uint8_t bits_at(::std::size_t index) const noexcept
         {
             auto const bits = ::std::to_integer<::std::uint8_t>(m_bits[index]);
-            if constexpr (bit_count % 8 != 0)
+            if constexpr (BitCount % 8 != 0)
                 return index + 1 == byte_count
-                    ? static_cast<::std::uint8_t>(bits & ((1u << (bit_count % 8)) - 1u))
+                    ? static_cast<::std::uint8_t>(bits & ((1u << (BitCount % 8)) - 1u))
                     : bits;
             else
                 return bits;
@@ -312,15 +310,15 @@ namespace scl
         [[nodiscard]]
         constexpr ::std::size_t next_set(::std::size_t from) const noexcept
         {
-            if (from >= bit_count)
-                return bit_count;
+            if (from >= BitCount)
+                return BitCount;
 
             auto index = from / 8;
             auto bits = static_cast<::std::uint8_t>(bits_at(index) & (0xFFu << (from % 8)));
             while (bits == 0)
             {
                 if (++index == byte_count)
-                    return bit_count;
+                    return BitCount;
                 bits = bits_at(index);
             }
             return (index * 8) + static_cast<::std::size_t>(::std::countr_zero(bits));
@@ -343,8 +341,8 @@ namespace scl
         }
     };
 
-    template <concepts::enum_type Enum, ::std::size_t bit_count> // NOLINT(readability-identifier-naming)
-    class flags<Enum, bit_count>::const_iterator
+    template <::scl::concepts::enum_type Enum, ::std::size_t BitCount>
+    class flags<Enum, BitCount>::const_iterator
     {
     public:
         using iterator_concept = ::std::bidirectional_iterator_tag;
@@ -424,7 +422,7 @@ namespace scl
  * A `flags` holds the enum values put into it.  It stores them as one bit per
  * enumerator — the bit index of a value equals the enumerator's underlying value
  * (`One == 0`, `Two == 1`, ...), so enumerators need no explicit values — in a
- * `std::array<std::byte>` sized to `bit_count`, which keeps every operation
+ * `std::array<std::byte>` sized to `BitCount`, which keeps every operation
  * usable in constant evaluation on the C++20 baseline (unlike `std::bitset`,
  * whose query and mutate members are not `constexpr` until C++23).
  *
@@ -451,7 +449,7 @@ namespace scl
  * `flags<Enum>{A, B}` for either kind - `Enum` occurs only inside the parameter
  * pack, so it is never deduced - and `A | B` builds none: over an unscoped
  * enumeration it is an integer, which no constructor takes, and over a scoped
- * one it does not compile.  An enumerator whose ordinal is `>= bit_count` is out of
+ * one it does not compile.  An enumerator whose ordinal is `>= BitCount` is out of
  * range: the offending call throws `std::out_of_range` at runtime and is
  * ill-formed in constant evaluation.  The predicate queries are the exception —
  * they never throw and read an out-of-range ordinal as not held.
@@ -461,7 +459,7 @@ namespace scl
  * `@throws` clause below describes the build that has exceptions.
  *
  * @tparam Enum      Enumeration whose enumerators name the values held.
- * @tparam bit_count Storage width in bits (default 32); valid ordinals are `[0, bit_count)`.
+ * @tparam BitCount Storage width in bits (default 32); valid ordinals are `[0, BitCount)`.
  *
  * @par Example
  * @code
@@ -516,7 +514,7 @@ namespace scl
 
 /**
  * @var scl::flags::capacity
- * @brief Fixed storage width in bits (equal to `bit_count`); the number of
+ * @brief Fixed storage width in bits (equal to `BitCount`); the number of
  *        addressable ordinals, distinct from `size()` and from the number of
  *        enumerators the enumeration declares.
  */
@@ -536,11 +534,11 @@ namespace scl
  *
  * Accepts zero or more `Enum` values; each sets the bit at its ordinal.  A
  * braced empty list selects the default constructor instead.  Passing a value
- * whose ordinal is `>= bit_count` is out of range (see the class description).
+ * whose ordinal is `>= BitCount` is out of range (see the class description).
  *
  * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
  * @param  values  Flags to set.
- * @throws ::std::out_of_range  If any value's ordinal is `>= bit_count`
+ * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
  *                              (ill-formed in constant evaluation).
  *
  * @par Example
@@ -571,7 +569,7 @@ namespace scl
  * @brief Tests whether a single flag is set.
  * @param  value  Flag to test.
  * @return `true` if @p value is set.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`
  *                              (ill-formed in constant evaluation).
  */
 
@@ -643,7 +641,7 @@ namespace scl
 /**
  * @fn scl::flags::any() const
  * @brief Returns `true` when at least one bit is set.
- * @return `true` if any of the `bit_count` bits is set.
+ * @return `true` if any of the `BitCount` bits is set.
  */
 
 /**
@@ -695,7 +693,7 @@ namespace scl
  * @brief Returns the union with a single flag.
  * @param value  Flag to add.
  * @return A copy with @p value additionally set.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -703,7 +701,7 @@ namespace scl
  * @brief Returns the intersection with a single flag.
  * @param value  Flag to keep.
  * @return A set holding at most @p value.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -711,7 +709,7 @@ namespace scl
  * @brief Returns the symmetric difference with a single flag.
  * @param value  Flag to toggle.
  * @return A copy with @p value toggled.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -719,7 +717,7 @@ namespace scl
  * @brief Returns the difference with a single flag.
  * @param value  Flag to remove.
  * @return A copy without @p value.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 // -----------------------------------------------------------------------------
@@ -752,7 +750,7 @@ namespace scl
  * @brief Sets a single flag in place.
  * @param value  Flag to add.
  * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -760,7 +758,7 @@ namespace scl
  * @brief Keeps only a single flag in place.
  * @param value  Flag to keep.
  * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -768,7 +766,7 @@ namespace scl
  * @brief Toggles a single flag in place.
  * @param value  Flag to toggle.
  * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 /**
@@ -783,7 +781,7 @@ namespace scl
  * @brief Removes a single flag in place.
  * @param value  Flag to remove.
  * @return `*this`.
- * @throws ::std::out_of_range  If the ordinal is `>= bit_count`.
+ * @throws ::std::out_of_range  If the ordinal is `>= BitCount`.
  */
 
 // -----------------------------------------------------------------------------
