@@ -23,9 +23,8 @@ either kind, since `Enum` occurs only inside the parameter pack and is never ded
 `A | B` builds no set: over an unscoped enumeration it is an integer, which no
 constructor takes, and over a scoped one it does not compile.
 An enumerator whose ordinal is `>= BitCount` is out of range:
-the constructor and `operator[]` throw `std::out_of_range` at runtime and are
-ill-formed in constant evaluation. The predicate queries never throw — an
-out-of-range ordinal simply reads as not held. Where
+every member that takes it throws `std::out_of_range` at runtime and is
+ill-formed in constant evaluation. Where
 [`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) is `0` the same call ends the
 program through `std::abort()`, since a precondition violation has no value to return
 in place of the answer.

@@ -7,6 +7,7 @@
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -83,9 +84,54 @@ TEST(FlagsTest, ConstructAllOfAndSubscript)
 
 TEST(FlagsTest, OrdinalOutOfRangeThrows)
 {
-    using tiny = ::scl::flags<flag_number, 2>;                           // valid ordinals: 0,1
-    EXPECT_THROW((void)tiny(flag_number::Three), ::std::out_of_range);   // ctor, ordinal 2
-    EXPECT_THROW((void)tiny{}[flag_number::Three], ::std::out_of_range); // subscript
+    using tiny = ::scl::flags<flag_number, 2>;
+    EXPECT_THROW(::std::ignore = tiny(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}[flag_number::Three], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.all_of(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.any_of(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.none_of(flag_number::Three), ::std::out_of_range);
+}
+
+TEST(FlagsTest, OrdinalOutOfRangeThroughOperatorsThrows)
+{
+    using tiny = ::scl::flags<flag_number, 2>;
+    tiny held{flag_number::One};
+    EXPECT_THROW(::std::ignore = held | flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held & flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held ^ flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held - flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held |= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held &= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held ^= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held -= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held == flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_number::Three == held, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held != flag_number::Three, ::std::out_of_range);
+}
+
+TEST(FlagsTest, OrdinalOutOfRangeAfterDecidingValueThrows)
+{
+    using tiny = ::scl::flags<flag_number, 2>;
+    tiny const held{flag_number::One};
+    EXPECT_THROW(::std::ignore = held.all_of(flag_number::Two, flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.any_of(flag_number::One, flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.none_of(flag_number::One, flag_number::Three), ::std::out_of_range);
+}
+
+TEST(FlagsTest, NegativeOrdinalThrows)
+{
+    enum class signed_flag : int
+    {
+        Negative = -1,
+        Zero = 0,
+    };
+    using signed_flags = ::scl::flags<signed_flag, 2>;
+
+    EXPECT_THROW(::std::ignore = signed_flags(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}[signed_flag::Negative], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.all_of(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.any_of(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.none_of(signed_flag::Negative), ::std::out_of_range);
 }
 
 TEST(FlagsTest, BitwiseOperators)

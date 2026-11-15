@@ -31,9 +31,7 @@
 
 namespace scl::detail
 {
-    // An out-of-range ordinal is a precondition violation, so where it cannot be reported
-    // as an exception it ends the program rather than reading as some other flag. Neither
-    // path is constexpr, which is what keeps such a call ill-formed in constant evaluation.
+    // Not constexpr, so a call reaching it ends constant evaluation with an error.
     [[noreturn]]
     inline void reject_flag_ordinal()
     {
@@ -89,31 +87,28 @@ namespace scl
         [[nodiscard]]
         constexpr bool operator[](Enum value) const
         {
-            auto const bit = ordinal(value);
-            if (bit >= BitCount)
-                ::scl::detail::reject_flag_ordinal();
-            return has_bit(bit);
+            return has_bit(ordinal(value));
         }
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool all_of(Values... values) const
         {
-            return (has_bit(ordinal(values)) && ...);
+            return all_of(flags{values...});
         }
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool any_of(Values... values) const
         {
-            return (has_bit(ordinal(values)) || ...);
+            return any_of(flags{values...});
         }
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool none_of(Values... values) const
         {
-            return !any_of(values...);
+            return none_of(flags{values...});
         }
 
         [[nodiscard]]
@@ -277,23 +272,24 @@ namespace scl
 
     private:
         [[nodiscard]]
-        static constexpr size_type ordinal(Enum value) noexcept
+        static constexpr size_type ordinal(Enum value)
         {
-            return static_cast<size_type>(static_cast<::std::underlying_type_t<Enum>>(value));
-        }
-
-        constexpr void set_bit(::std::size_t position)
-        {
+            auto const position = static_cast<size_type>(
+                static_cast<::std::underlying_type_t<Enum>>(value));
             if (position >= BitCount)
                 ::scl::detail::reject_flag_ordinal();
+            return position;
+        }
+
+        constexpr void set_bit(::std::size_t position) noexcept
+        {
             m_bits[position / 8] |= (::std::byte{1} << (position % 8));
         }
 
         [[nodiscard]]
         constexpr bool has_bit(::std::size_t position) const noexcept
         {
-            return position < BitCount &&
-                (m_bits[position / 8] & (::std::byte{1} << (position % 8))) != ::std::byte{};
+            return (m_bits[position / 8] & (::std::byte{1} << (position % 8))) != ::std::byte{};
         }
 
         // Padding above `BitCount` is masked off here, so a scan over whole bytes cannot
@@ -453,9 +449,8 @@ namespace scl
  * pack, so it is never deduced - and `A | B` builds none: over an unscoped
  * enumeration it is an integer, which no constructor takes, and over a scoped
  * one it does not compile.  An enumerator whose ordinal is `>= BitCount` is out of
- * range: the offending call throws `std::out_of_range` at runtime and is
- * ill-formed in constant evaluation.  The predicate queries are the exception —
- * they never throw and read an out-of-range ordinal as not held.
+ * range: every member that takes it throws `std::out_of_range` at runtime and is
+ * ill-formed in constant evaluation.
  *
  * Where @ref SCL_HAS_EXCEPTIONS is `0` the same call ends the program through
  * `std::abort()` instead, and stays ill-formed in constant evaluation.  Every
@@ -587,12 +582,13 @@ namespace scl
  * @fn scl::flags::all_of(Values... values) const
  * @brief Returns `true` when every listed flag is set.
  *
- * An empty pack is vacuously `true`.  Unlike the constructor and `operator[]`,
- * the predicate never throws: an out-of-range ordinal simply reads as not set.
+ * An empty pack is vacuously `true`.
  *
  * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
  * @param  values  Flags to test.
  * @return `true` if all of @p values are set.
+ * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
+ *                              (ill-formed in constant evaluation).
  *
  * @par Example
  * @code
@@ -609,6 +605,8 @@ namespace scl
  * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
  * @param  values  Flags to test.
  * @return `true` if any of @p values is set; an empty pack is `false`.
+ * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
+ *                              (ill-formed in constant evaluation).
  */
 
 /**
@@ -617,6 +615,8 @@ namespace scl
  * @tparam Values  Pack of `Enum` values (each must be exactly `Enum`).
  * @param  values  Flags to test.
  * @return `true` if none of @p values is set; an empty pack is `true`.
+ * @throws ::std::out_of_range  If any value's ordinal is `>= BitCount`
+ *                              (ill-formed in constant evaluation).
  */
 
 /**
