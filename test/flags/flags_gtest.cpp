@@ -8,6 +8,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace
@@ -251,6 +252,11 @@ TEST(FlagsTest, RangeConceptsAndSize)
     using enum flag_number;
     STATIC_EXPECT_TRUE(flag_numbers{}.size() == 0u);
     STATIC_EXPECT_TRUE(flag_numbers(One, Three).size() == 2u);
+}
+
+TEST(FlagsTest, IteratorDereferenceIsNoexcept)
+{
+    STATIC_EXPECT_TRUE(noexcept(*::std::declval<flag_numbers::const_iterator const &>()));
 }
 
 TEST(FlagsTest, ForwardIteration)

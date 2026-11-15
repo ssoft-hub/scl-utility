@@ -363,7 +363,7 @@ namespace scl
         constexpr const_iterator() noexcept = default;
 
         [[nodiscard]]
-        constexpr Enum operator*() const
+        constexpr Enum operator*() const noexcept
         {
             return static_cast<Enum>(m_position);
         }
