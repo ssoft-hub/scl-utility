@@ -36,6 +36,7 @@ namespace scl
         [[nodiscard]] constexpr bool operator==(flags const & other) const noexcept;
 
         [[nodiscard]] constexpr bool operator[](Enum value) const;
+        [[nodiscard]] constexpr bool contains(Enum value) const;
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]] constexpr bool all_of(Values... values) const;
@@ -50,6 +51,7 @@ namespace scl
 
         [[nodiscard]] constexpr bool any() const noexcept;
         [[nodiscard]] constexpr bool none() const noexcept;
+        [[nodiscard]] constexpr bool empty() const noexcept;
         [[nodiscard]] constexpr explicit operator bool() const noexcept;
 
         [[nodiscard]] constexpr flags operator|(flags const & other) const noexcept;
@@ -71,6 +73,8 @@ namespace scl
         constexpr flags & operator&=(Enum value);
         constexpr flags & operator^=(Enum value);
         constexpr flags & operator-=(Enum value);
+
+        constexpr void clear() noexcept;
 
         [[nodiscard]] constexpr size_type size() const noexcept;
 
@@ -135,8 +139,8 @@ namespace scl
 
 - **Отказ.** Значение вне диапазона является ошибкой программы, поэтому каждая функция-член
   и каждый оператор, которые принимают значение типа `Enum`, отвергают такое значение. Например,
-  для значения, которого множество не хранит, выражение `set[value]` даёт `false`, а для значения
-  вне диапазона не даёт никакого результата.
+  для значения, которого множество не хранит, вызов `set.contains(value)` возвращает `false`,
+  а для значения вне диапазона не возвращает никакого результата.
 - **Результат вызова.** Результат зависит от того, где выполняется вызов:
 
   | Где выполняется вызов | Результат |
@@ -182,7 +186,7 @@ namespace scl
 
 | Запрос | Результат |
 |---|---|
-| `set[value]` | `true`, если множество хранит значение `value` |
+| `set[value]`, `set.contains(value)` | `true`, если множество хранит значение `value` |
 | `set.all_of(a, b, ...)` | `true`, если множество хранит каждое из значений |
 | `set.any_of(a, b, ...)` | `true`, если множество хранит хотя бы одно из значений |
 | `set.none_of(a, b, ...)` | `true`, если множество не хранит ни одного из значений |
@@ -190,7 +194,7 @@ namespace scl
 | `set.any_of(other)` | `true`, если множества пересекаются |
 | `set.none_of(other)` | `true`, если множества не пересекаются |
 | `set.any()`, `static_cast<bool>(set)` | `true`, если множество хранит хотя бы одно значение |
-| `set.none()` | `true`, если множество пусто |
+| `set.none()`, `set.empty()` | `true`, если множество пусто |
 | `set.size()` | число хранимых значений |
 | `set.capacity()` | ширина `BitCount` |
 
@@ -230,6 +234,7 @@ namespace scl
 
 - **Составные операторы.** Операторы `|=`, `&=`, `^=` и `-=` изменяют левый операнд и возвращают
   ссылку на него. Правым операндом может быть множество или одно значение типа `Enum`.
+- **Очистка.** Функция-член `clear()` удаляет все значения и не выбрасывает исключений.
 
 ### Перебор
 

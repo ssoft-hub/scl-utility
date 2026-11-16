@@ -101,6 +101,12 @@ namespace scl
             return has_bit(ordinal(value));
         }
 
+        [[nodiscard]]
+        constexpr bool contains(Enum value) const
+        {
+            return has_bit(ordinal(value));
+        }
+
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool all_of(Values... values) const
@@ -152,6 +158,12 @@ namespace scl
         constexpr bool none() const noexcept
         {
             return !any();
+        }
+
+        [[nodiscard]]
+        constexpr bool empty() const noexcept
+        {
+            return none();
         }
 
         [[nodiscard]]
@@ -235,6 +247,8 @@ namespace scl
         constexpr flags & operator-=(flags const & other) noexcept { return *this = *this - other; }
 
         constexpr flags & operator-=(Enum value) { return *this = *this - value; }
+
+        constexpr void clear() noexcept { m_bits = {}; }
 
         [[nodiscard]]
         constexpr size_type size() const noexcept
@@ -586,6 +600,15 @@ namespace scl
  */
 
 /**
+ * @fn scl::flags::contains(Enum value) const
+ * @brief Tells whether the set holds a value, as `operator[]` does.
+ * @param value Value to look for.
+ * @return `true` if the set holds @p value.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
+ */
+
+/**
  * @fn scl::flags::all_of(Values... values) const
  * @brief Tells whether the set holds every given value.
  * @tparam Values Types of the values, each of them `Enum`.
@@ -645,6 +668,12 @@ namespace scl
 /**
  * @fn scl::flags::none() const
  * @brief Tells whether the set holds no value.
+ * @return `true` if the set is empty.
+ */
+
+/**
+ * @fn scl::flags::empty() const
+ * @brief Tells whether the set holds no value, as `none()` does.
  * @return `true` if the set is empty.
  */
 
@@ -784,6 +813,11 @@ namespace scl
  * @return This set.
  * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
  *                           compile.
+ */
+
+/**
+ * @fn scl::flags::clear()
+ * @brief Removes every value from the set.
  */
 
 /**

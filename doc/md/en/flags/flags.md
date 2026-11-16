@@ -36,6 +36,7 @@ namespace scl
         [[nodiscard]] constexpr bool operator==(flags const & other) const noexcept;
 
         [[nodiscard]] constexpr bool operator[](Enum value) const;
+        [[nodiscard]] constexpr bool contains(Enum value) const;
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]] constexpr bool all_of(Values... values) const;
@@ -50,6 +51,7 @@ namespace scl
 
         [[nodiscard]] constexpr bool any() const noexcept;
         [[nodiscard]] constexpr bool none() const noexcept;
+        [[nodiscard]] constexpr bool empty() const noexcept;
         [[nodiscard]] constexpr explicit operator bool() const noexcept;
 
         [[nodiscard]] constexpr flags operator|(flags const & other) const noexcept;
@@ -71,6 +73,8 @@ namespace scl
         constexpr flags & operator&=(Enum value);
         constexpr flags & operator^=(Enum value);
         constexpr flags & operator-=(Enum value);
+
+        constexpr void clear() noexcept;
 
         [[nodiscard]] constexpr size_type size() const noexcept;
 
@@ -132,9 +136,9 @@ The member types of a set name these types:
 ### Value out of range
 
 - **Rejection.** A value out of range is an error of the program, so every member function and every
-  operator that takes a value of the type `Enum` rejects such a value. For example, the expression
-  `set[value]` yields `false` for a value the set does not hold, while for a value out of range it
-  yields no result.
+  operator that takes a value of the type `Enum` rejects such a value. For example, the call
+  `set.contains(value)` returns `false` for a value the set does not hold, while for a value out of
+  range it returns no result.
 - **Outcome of the call.** The outcome depends on where the call runs:
 
   | Where the call runs | Outcome |
@@ -181,7 +185,7 @@ The queries on a set `set` return these results:
 
 | Query | Result |
 |---|---|
-| `set[value]` | `true` when the set holds the value `value` |
+| `set[value]`, `set.contains(value)` | `true` when the set holds the value `value` |
 | `set.all_of(a, b, ...)` | `true` when the set holds every one of the values |
 | `set.any_of(a, b, ...)` | `true` when the set holds at least one of the values |
 | `set.none_of(a, b, ...)` | `true` when the set holds none of the values |
@@ -189,7 +193,7 @@ The queries on a set `set` return these results:
 | `set.any_of(other)` | `true` when the sets intersect |
 | `set.none_of(other)` | `true` when the sets do not intersect |
 | `set.any()`, `static_cast<bool>(set)` | `true` when the set holds at least one value |
-| `set.none()` | `true` when the set is empty |
+| `set.none()`, `set.empty()` | `true` when the set is empty |
 | `set.size()` | the number of the values the set holds |
 | `set.capacity()` | the width `BitCount` |
 
@@ -229,6 +233,7 @@ The operators on the sets `a` and `b` return these sets:
 
 - **Compound operators.** The operators `|=`, `&=`, `^=` and `-=` modify the left operand and return
   a reference to it. The right operand can be a set or one value of the type `Enum`.
+- **Clearing.** The member function `clear()` removes every value and throws no exception.
 
 ### Iteration
 

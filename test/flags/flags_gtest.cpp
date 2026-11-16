@@ -63,6 +63,7 @@ namespace
     {
         EXPECT_THROW(::std::ignore = Set(value), ::std::out_of_range);
         EXPECT_THROW(::std::ignore = held[value], ::std::out_of_range);
+        EXPECT_THROW(::std::ignore = held.contains(value), ::std::out_of_range);
         EXPECT_THROW(::std::ignore = held.all_of(value), ::std::out_of_range);
         EXPECT_THROW(::std::ignore = held.any_of(value), ::std::out_of_range);
         EXPECT_THROW(::std::ignore = held.none_of(value), ::std::out_of_range);
@@ -134,6 +135,7 @@ TEST(FlagsTest, OrdinalOutOfRangeThrows)
 {
     EXPECT_THROW(::std::ignore = flag_pairs(beyond_pair), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = flag_pairs{}[beyond_pair], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs{}.contains(beyond_pair), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = flag_pairs{}.all_of(beyond_pair), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = flag_pairs{}.any_of(beyond_pair), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = flag_pairs{}.none_of(beyond_pair), ::std::out_of_range);
@@ -175,6 +177,7 @@ TEST(FlagsTest, NegativeOrdinalThrows)
 
     EXPECT_THROW(::std::ignore = signed_flags(negative), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = signed_flags{}[negative], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.contains(negative), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = signed_flags{}.all_of(negative), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = signed_flags{}.any_of(negative), ::std::out_of_range);
     EXPECT_THROW(::std::ignore = signed_flags{}.none_of(negative), ::std::out_of_range);
@@ -357,6 +360,45 @@ TEST(FlagsTest, FlagsFormPredicates)
 
     STATIC_EXPECT_TRUE(f.none_of(flag_numbers{Three})); // disjoint
     STATIC_EXPECT_FALSE(f.none_of(flag_numbers{Two, Three}));
+}
+
+TEST(FlagsTest, ContainsTellsWhetherTheSetHoldsTheValue)
+{
+    using enum flag_number;
+    constexpr flag_numbers f{One, Three};
+
+    STATIC_EXPECT_TRUE(f.contains(One));
+    STATIC_EXPECT_TRUE(f.contains(Three));
+    STATIC_EXPECT_FALSE(f.contains(Two));
+}
+
+TEST(FlagsTest, EmptyTellsWhetherTheSetHoldsNoValue)
+{
+    using enum flag_number;
+
+    STATIC_EXPECT_TRUE(flag_numbers{}.empty());
+    STATIC_EXPECT_FALSE(flag_numbers{One}.empty());
+    STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.empty()));
+}
+
+TEST(FlagsTest, ClearRemovesEveryValue)
+{
+    using enum flag_number;
+    constexpr auto cleared = [] {
+        flag_numbers result{One, Two, Three};
+        result.clear();
+        return result;
+    }();
+
+    constexpr auto cleared_wide = [] {
+        wide_flags result{wide_flag::First, wide_flag::ByteStart, wide_flag::Far};
+        result.clear();
+        return result;
+    }();
+
+    STATIC_EXPECT_TRUE(cleared == flag_numbers{});
+    STATIC_EXPECT_TRUE(cleared_wide == wide_flags{});
+    STATIC_EXPECT_TRUE(noexcept(::std::declval<flag_numbers &>().clear()));
 }
 
 TEST(FlagsTest, WholeMaskQueries)
