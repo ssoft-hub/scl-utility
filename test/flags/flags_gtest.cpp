@@ -33,6 +33,16 @@ namespace
 
     using plain_flags = ::scl::flags<plain_flag>;
 
+    enum class flag_pair
+    {
+        One,
+        Two,
+    };
+
+    using flag_pairs = ::scl::flags<flag_pair, 2>;
+
+    constexpr flag_pair beyond_pair = static_cast<flag_pair>(2);
+
     template <typename Type>
     concept flags_over = requires { ::scl::flags<Type>{}; };
 
@@ -69,19 +79,29 @@ namespace
         EXPECT_THROW(::std::ignore = held != value, ::std::out_of_range);
     }
 
-    // Ordinals on the byte boundaries: the last bit of a byte, the first of the next one,
-    // the last valid bit of a 12-bit mask, and a bit two bytes from the first.
+    // Ordinals on the byte boundaries: the last bit of a byte, the first of the next one, and
+    // a bit two bytes from the first.
     enum class wide_flag
     {
         First = 0,
         ByteEnd = 7,
         ByteStart = 8,
-        PartialEnd = 11,
         Far = 23,
     };
 
     using wide_flags = ::scl::flags<wide_flag, 24>;
-    using partial_flags = ::scl::flags<wide_flag, 12>;
+
+    // The enumerators of a 12-bit mask: the last bit of a byte, the first of the next one and
+    // the last valid bit.
+    enum class partial_flag
+    {
+        First = 0,
+        ByteEnd = 7,
+        ByteStart = 8,
+        PartialEnd = 11,
+    };
+
+    using partial_flags = ::scl::flags<partial_flag, 12>;
 
     template <typename Flags>
     constexpr Flags every_ordinal_of()
@@ -112,54 +132,52 @@ TEST(FlagsTest, ConstructAllOfAndSubscript)
 
 TEST(FlagsTest, OrdinalOutOfRangeThrows)
 {
-    using tiny = ::scl::flags<flag_number, 2>;
-    EXPECT_THROW(::std::ignore = tiny(flag_number::Three), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = tiny{}[flag_number::Three], ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = tiny{}.all_of(flag_number::Three), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = tiny{}.any_of(flag_number::Three), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = tiny{}.none_of(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs(beyond_pair), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs{}[beyond_pair], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs{}.all_of(beyond_pair), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs{}.any_of(beyond_pair), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_pairs{}.none_of(beyond_pair), ::std::out_of_range);
 }
 
 TEST(FlagsTest, OrdinalOutOfRangeThroughOperatorsThrows)
 {
-    using tiny = ::scl::flags<flag_number, 2>;
-    tiny held{flag_number::One};
-    EXPECT_THROW(::std::ignore = held | flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held & flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held ^ flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held - flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(held |= flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(held &= flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(held ^= flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(held -= flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held == flag_number::Three, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = flag_number::Three == held, ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held != flag_number::Three, ::std::out_of_range);
+    flag_pairs held{flag_pair::One};
+    EXPECT_THROW(::std::ignore = held | beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held & beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held ^ beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held - beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(held |= beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(held &= beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(held ^= beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(held -= beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held == beyond_pair, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = beyond_pair == held, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held != beyond_pair, ::std::out_of_range);
 }
 
 TEST(FlagsTest, OrdinalOutOfRangeAfterDecidingValueThrows)
 {
-    using tiny = ::scl::flags<flag_number, 2>;
-    tiny const held{flag_number::One};
-    EXPECT_THROW(::std::ignore = held.all_of(flag_number::Two, flag_number::Three), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held.any_of(flag_number::One, flag_number::Three), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = held.none_of(flag_number::One, flag_number::Three), ::std::out_of_range);
+    flag_pairs const held{flag_pair::One};
+    EXPECT_THROW(::std::ignore = held.all_of(flag_pair::Two, beyond_pair), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.any_of(flag_pair::One, beyond_pair), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.none_of(flag_pair::One, beyond_pair), ::std::out_of_range);
 }
 
 TEST(FlagsTest, NegativeOrdinalThrows)
 {
     enum class signed_flag : int
     {
-        Negative = -1,
-        Zero = 0,
+        Zero,
+        One,
     };
     using signed_flags = ::scl::flags<signed_flag, 2>;
+    constexpr signed_flag negative = static_cast<signed_flag>(-1);
 
-    EXPECT_THROW(::std::ignore = signed_flags(signed_flag::Negative), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = signed_flags{}[signed_flag::Negative], ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = signed_flags{}.all_of(signed_flag::Negative), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = signed_flags{}.any_of(signed_flag::Negative), ::std::out_of_range);
-    EXPECT_THROW(::std::ignore = signed_flags{}.none_of(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags(negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}[negative], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.all_of(negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.any_of(negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.none_of(negative), ::std::out_of_range);
 }
 
 TEST(FlagsTest, ValueBeyondSizeTypeThrows)
@@ -167,19 +185,19 @@ TEST(FlagsTest, ValueBeyondSizeTypeThrows)
     enum class big_flag : ::std::int64_t
     {
         Low = 1,
-        High = (::std::int64_t{1} << 32) | 1,
-        NegativeHigh = -(::std::int64_t{1} << 32) + 1,
     };
+    constexpr big_flag high = static_cast<big_flag>((::std::int64_t{1} << 32) | 1);
+    constexpr big_flag negative_high = static_cast<big_flag>(-(::std::int64_t{1} << 32) + 1);
     using big_flags = ::scl::flags<big_flag>;
     big_flags const held{big_flag::Low};
 
     {
-        SCOPED_TRACE("High");
-        expect_every_member_rejects(held, big_flag::High);
+        SCOPED_TRACE("high");
+        expect_every_member_rejects(held, high);
     }
     {
-        SCOPED_TRACE("NegativeHigh");
-        expect_every_member_rejects(held, big_flag::NegativeHigh);
+        SCOPED_TRACE("negative_high");
+        expect_every_member_rejects(held, negative_high);
     }
 }
 
@@ -188,13 +206,13 @@ TEST(FlagsTest, ValueBeyondSizeTypeFailsInConstantEvaluation)
     enum class big_flag : ::std::int64_t
     {
         Low = 1,
-        High = (::std::int64_t{1} << 32) | 1,
-        NegativeHigh = -(::std::int64_t{1} << 32) + 1,
     };
+    constexpr big_flag high = static_cast<big_flag>((::std::int64_t{1} << 32) | 1);
+    constexpr big_flag negative_high = static_cast<big_flag>(-(::std::int64_t{1} << 32) + 1);
 
     STATIC_EXPECT_TRUE(constant_set<big_flag::Low>);
-    STATIC_EXPECT_FALSE(constant_set<big_flag::High>);
-    STATIC_EXPECT_FALSE(constant_set<big_flag::NegativeHigh>);
+    STATIC_EXPECT_FALSE(constant_set<high>);
+    STATIC_EXPECT_FALSE(constant_set<negative_high>);
 }
 
 #if defined(__SIZEOF_INT128__)
@@ -204,19 +222,19 @@ TEST(FlagsTest, Int128ValueBeyondSizeTypeThrows)
     enum class huge_flag : int128_value
     {
         Low = 1,
-        High = (int128_value{1} << 64) | 1,
-        NegativeHigh = -(int128_value{1} << 64) + 1,
     };
+    constexpr huge_flag high = static_cast<huge_flag>((int128_value{1} << 64) | 1);
+    constexpr huge_flag negative_high = static_cast<huge_flag>(-(int128_value{1} << 64) + 1);
     using huge_flags = ::scl::flags<huge_flag>;
     huge_flags const held{huge_flag::Low};
 
     {
-        SCOPED_TRACE("High");
-        expect_every_member_rejects(held, huge_flag::High);
+        SCOPED_TRACE("high");
+        expect_every_member_rejects(held, high);
     }
     {
-        SCOPED_TRACE("NegativeHigh");
-        expect_every_member_rejects(held, huge_flag::NegativeHigh);
+        SCOPED_TRACE("negative_high");
+        expect_every_member_rejects(held, negative_high);
     }
 }
 
@@ -226,13 +244,13 @@ TEST(FlagsTest, Int128ValueBeyondSizeTypeFailsInConstantEvaluation)
     enum class huge_flag : int128_value
     {
         Low = 1,
-        High = (int128_value{1} << 64) | 1,
-        NegativeHigh = -(int128_value{1} << 64) + 1,
     };
+    constexpr huge_flag high = static_cast<huge_flag>((int128_value{1} << 64) | 1);
+    constexpr huge_flag negative_high = static_cast<huge_flag>(-(int128_value{1} << 64) + 1);
 
     STATIC_EXPECT_TRUE(constant_set<huge_flag::Low>);
-    STATIC_EXPECT_FALSE(constant_set<huge_flag::High>);
-    STATIC_EXPECT_FALSE(constant_set<huge_flag::NegativeHigh>);
+    STATIC_EXPECT_FALSE(constant_set<high>);
+    STATIC_EXPECT_FALSE(constant_set<negative_high>);
 }
 #endif
 
@@ -343,22 +361,21 @@ TEST(FlagsTest, FlagsFormPredicates)
 
 TEST(FlagsTest, WholeMaskQueries)
 {
-    using enum flag_number;
-    using tiny = ::scl::flags<flag_number, 2>; // bits 0,1
-    constexpr tiny universe{One, Two};
+    using enum flag_pair;
+    constexpr flag_pairs universe{One, Two};
 
-    STATIC_EXPECT_TRUE(tiny{}.none());
-    STATIC_EXPECT_FALSE(tiny{}.any());
-    STATIC_EXPECT_FALSE(tiny{}.all_of(universe));
+    STATIC_EXPECT_TRUE(flag_pairs{}.none());
+    STATIC_EXPECT_FALSE(flag_pairs{}.any());
+    STATIC_EXPECT_FALSE(flag_pairs{}.all_of(universe));
 
-    STATIC_EXPECT_TRUE(tiny(One).any());
-    STATIC_EXPECT_FALSE(tiny(One).none());
-    STATIC_EXPECT_FALSE(tiny(One).all_of(universe));
+    STATIC_EXPECT_TRUE(flag_pairs(One).any());
+    STATIC_EXPECT_FALSE(flag_pairs(One).none());
+    STATIC_EXPECT_FALSE(flag_pairs(One).all_of(universe));
 
     STATIC_EXPECT_TRUE(universe.all_of(universe));
 
-    STATIC_EXPECT_FALSE(static_cast<bool>(tiny{}));
-    STATIC_EXPECT_TRUE(static_cast<bool>(tiny(One)));
+    STATIC_EXPECT_FALSE(static_cast<bool>(flag_pairs{}));
+    STATIC_EXPECT_TRUE(static_cast<bool>(flag_pairs(One)));
 }
 
 TEST(FlagsTest, AcceptsAnyEnumeration)
@@ -546,7 +563,7 @@ TEST(FlagsTest, EmptyMultiByteMaskYieldsEmptyRange)
 
 TEST(FlagsTest, FullMaskWithPartialLastByteStopsAtCapacity)
 {
-    using enum wide_flag;
+    using enum partial_flag;
     constexpr partial_flags full = every_ordinal_of<partial_flags>();
 
     STATIC_EXPECT_EQ(full.size(), 12u);
@@ -584,11 +601,11 @@ TEST(FlagsTest, IterationRunsInConstantEvaluation)
 
 TEST(FlagsTest, ReverseIterationRunsInConstantEvaluation)
 {
-    using enum wide_flag;
+    using enum partial_flag;
 
     auto const walk_back = [] {
         constexpr partial_flags f{First, ByteEnd, ByteStart, PartialEnd};
-        ::std::array<wide_flag, 4> seen{};
+        ::std::array<partial_flag, 4> seen{};
         ::std::size_t index = 0;
         for (auto it = f.rbegin(); it != f.rend(); ++it)
             seen[index++] = *it;
