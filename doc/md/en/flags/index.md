@@ -18,7 +18,7 @@ The class template is declared in the namespace `scl`.
 
 | Header | Page | Declares |
 |---|---|---|
-| `<scl/utility/flags.h>` | [Set of enumeration values](flags.md) | `flags`, `flags::const_iterator` |
+| `<scl/utility/flags.h>` | [Set of enumeration values](flags.md) | `flags`, `flags::const_iterator`, `SCL_HAS_FLAGS_ALL` |
 
 ## Documentation of the group
 

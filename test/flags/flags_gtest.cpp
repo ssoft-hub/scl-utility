@@ -381,6 +381,49 @@ TEST(FlagsTest, EmptyTellsWhetherTheSetHoldsNoValue)
     STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.empty()));
 }
 
+#ifndef SCL_HAS_FLAGS_ALL
+#error "SCL_HAS_FLAGS_ALL must always be defined, so that #if catches a misspelling"
+#endif
+
+#ifdef __cpp_lib_reflection
+TEST(FlagsSclHasFlagsAll, ExpandsToOneWhereTheLibraryHasReflection)
+{
+    STATIC_EXPECT_EQ(SCL_HAS_FLAGS_ALL, 1);
+}
+#else
+TEST(FlagsSclHasFlagsAll, ExpandsToZeroElsewhere) { STATIC_EXPECT_EQ(SCL_HAS_FLAGS_ALL, 0); }
+#endif
+
+#if SCL_HAS_FLAGS_ALL
+TEST(FlagsTest, AllHoldsTheValueOfEveryEnumerator)
+{
+    enum class gapped
+    {
+        first = 0,
+        second = 3,
+        alias = 3,
+        last = 9,
+    };
+    using gapped_flags = ::scl::flags<gapped, 16>;
+
+    STATIC_EXPECT_TRUE(gapped_flags::all() == gapped_flags(gapped::first, gapped::second, gapped::last));
+    STATIC_EXPECT_EQ(gapped_flags::all().size(), 3u);
+    STATIC_EXPECT_FALSE(gapped_flags::all()[static_cast<gapped>(5)]);
+    STATIC_EXPECT_TRUE(noexcept(gapped_flags::all()));
+}
+
+TEST(FlagsTest, ComplementHoldsTheEnumeratorsTheSetLacks)
+{
+    using enum flag_number;
+
+    STATIC_EXPECT_TRUE(~flag_numbers{One} == flag_numbers(Two, Three));
+    STATIC_EXPECT_TRUE(~flag_numbers{} == flag_numbers::all());
+    STATIC_EXPECT_TRUE(~flag_numbers::all() == flag_numbers{});
+    STATIC_EXPECT_TRUE(~flag_numbers(One, static_cast<flag_number>(7)) == flag_numbers(Two, Three));
+    STATIC_EXPECT_TRUE(noexcept(~flag_numbers{}));
+}
+#endif
+
 TEST(FlagsTest, ClearRemovesEveryValue)
 {
     using enum flag_number;

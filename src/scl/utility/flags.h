@@ -26,7 +26,13 @@
 #include <cstdlib>
 #endif
 
-#if defined(__cpp_lib_reflection) && defined(__cpp_static_assert) && __cpp_static_assert >= 202306L
+#if defined(__cpp_lib_reflection) || defined(SCL_DOXYGEN)
+#define SCL_HAS_FLAGS_ALL 1
+#else
+#define SCL_HAS_FLAGS_ALL 0
+#endif
+
+#ifdef __cpp_lib_reflection
 #include <meta>
 #include <string_view>
 #include <utility>
@@ -151,6 +157,19 @@ namespace scl::detail
         return message;
     }
 #endif
+
+#ifdef __cpp_lib_reflection
+    template <typename Flags, typename Enum>
+    consteval Flags flags_of_every_enumerator(::std::meta::info const enumeration)
+    {
+        Flags result;
+        if (!::std::meta::is_enumerable_type(enumeration))
+            return result;
+        for (::std::meta::info const enumerator : ::std::meta::enumerators_of(enumeration))
+            result |= ::std::meta::extract<Enum>(enumerator); // cppcheck-suppress useStlAlgorithm
+        return result;
+    }
+#endif
 } // namespace scl::detail
 
 namespace scl
@@ -192,6 +211,15 @@ namespace scl
         {
             return BitCount;
         }
+
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]]
+        static constexpr flags all() noexcept
+        {
+            static_assert(::std::meta::is_enumerable_type(^^Enum), "scl::flags: all() needs the enumerators of Enum");
+            return ::scl::detail::flags_of_every_enumerator<flags, Enum>(^^Enum);
+        }
+#endif
 
         constexpr flags() noexcept = default;
 
@@ -343,6 +371,14 @@ namespace scl
         {
             return *this - flags{value};
         }
+
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]]
+        constexpr flags operator~() const noexcept
+        {
+            return all() - *this;
+        }
+#endif
 
         constexpr flags & operator|=(flags const & other) noexcept { return *this = *this | other; }
 
@@ -591,9 +627,9 @@ namespace scl
  * a value that no set can be wide enough to hold. Only the enumerators declared before that point
  * are checked, so the enumerators of an enumeration declared there as `enum class E : int;` and
  * defined later are not checked. The requirement is not checked without static reflection.
- * The check adds no member and no step at run time, so with and without the check the set has
- * the same members and the same layout. A value without an enumerator, such as the result of
- * a cast, is accepted when it is in range.
+ * The check adds no data member and no step at run time, so the layout of the set is the same with
+ * and without it. A value without an enumerator, such as the result of a cast, is accepted when it
+ * is in range.
  *
  * Every member function and every operator that receives a value out of range rejects it instead
  * of answering as if the set did not hold it, and the member functions `all_of`, `any_of` and
@@ -614,12 +650,13 @@ namespace scl
  * value converts to a set implicitly, so a function that takes a set accepts one value as well.
  *
  * Union, intersection, symmetric difference and difference yield only values that one of their
- * operands holds, and the set has no complement operator. A complement needs the set of all
- * the values, while without static reflection the enumerators are not available, and the members
- * of a set do not depend on whether reflection is supported. A complement over the width would
- * yield values without enumerators where an enumeration declares fewer enumerators than `BitCount`
- * or leaves gaps between their values. The difference of a set of all the values the caller names
- * and the set at hand gives the complement instead.
+ * operands holds. The static member function `all()` returns the set of the values of every
+ * enumerator of `Enum`, and the operator `~` returns the complement of a set within it. Both are
+ * declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`, since the enumerators cannot be
+ * listed without static reflection. Without them, the difference of a set of all the values the
+ * caller names and the set at hand gives the complement. A complement over the width would yield
+ * values without enumerators where an enumeration declares fewer enumerators than `BitCount` or
+ * leaves gaps between their values, so the set has no such complement.
  *
  * A set is a bidirectional range of the values it holds, and iteration yields them as `Enum` in
  * ascending order of their values, so the set works with the views and the algorithms of
@@ -682,6 +719,18 @@ namespace scl
  * the set holds, and from the number of enumerators the enumeration declares.
  *
  * @return `BitCount`.
+ */
+
+/**
+ * @fn scl::flags::all()
+ * @brief Returns the set of the values of every enumerator of `Enum`.
+ *
+ * The function is declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`. Enumerators of
+ * equal value share one bit, and a value without an enumerator is not in the result. A program
+ * should define `Enum` with its list of enumerators before the first call. When the translation
+ * unit holds only a declaration of `Enum` without that list, the call does not compile.
+ *
+ * @return The set of the values of every enumerator of `Enum`.
  */
 
 /**
@@ -874,6 +923,16 @@ namespace scl
  * @return A copy of the set without @p value.
  * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
  *                           compile.
+ */
+
+/**
+ * @fn scl::flags::operator~() const
+ * @brief Returns the complement of the set within the values of the enumerators of `Enum`.
+ *
+ * The operator is declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`. The result is
+ * `all() - *this`, so it holds no value without an enumerator.
+ *
+ * @return The values of the enumerators of `Enum` that the set does not hold.
  */
 
 /**
@@ -1095,4 +1154,16 @@ namespace scl
  *
  * @param other Iterator to compare with.
  * @return `true` if both iterators stand at the same value.
+ */
+
+/**
+ * @def SCL_HAS_FLAGS_ALL
+ * @brief Whether ::scl::flags declares the static member function `all()` and the operator `~`.
+ * @ingroup scl_utility_flags
+ *
+ * The macro expands to `1` if the compiler and the standard library support the static reflection
+ * of C++26 (the macro `__cpp_lib_reflection` is defined), since only reflection lists
+ * the enumerators of an enumeration. Otherwise the macro expands to `0`, and neither
+ * ::scl::flags::all() nor ::scl::flags::operator~() is declared. The macro is always defined, so
+ * a program tests it with `#if`.
  */

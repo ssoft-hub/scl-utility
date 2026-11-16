@@ -84,6 +84,13 @@ constexpr permissions effective = [] {
 static_assert(effective == permissions{permission::write});
 //! [algebra]
 
+//! [all]
+#if SCL_HAS_FLAGS_ALL
+static_assert(permissions::all() == all_permissions);
+static_assert(~granted == permissions{permission::execute, permission::remove});
+#endif
+//! [all]
+
 //! [iteration]
 static void print(permissions const & set)
 {

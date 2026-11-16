@@ -10,6 +10,8 @@ compile time.
 - Header: `#include <scl/utility/flags.h>`
 
 ```cpp
+#define SCL_HAS_FLAGS_ALL /* 1 or 0 */
+
 namespace scl
 {
     template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
@@ -27,6 +29,10 @@ namespace scl
         using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
         [[nodiscard]] static constexpr size_type capacity() noexcept;
+
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]] static constexpr flags all() noexcept;
+#endif
 
         constexpr flags() noexcept = default;
 
@@ -63,6 +69,10 @@ namespace scl
         [[nodiscard]] constexpr flags operator&(Enum value) const;
         [[nodiscard]] constexpr flags operator^(Enum value) const;
         [[nodiscard]] constexpr flags operator-(Enum value) const;
+
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]] constexpr flags operator~() const noexcept;
+#endif
 
         constexpr flags & operator|=(flags const & other) noexcept;
         constexpr flags & operator&=(flags const & other) noexcept;
@@ -131,8 +141,17 @@ namespace scl
 - **Without reflection.** Without static reflection the requirement is not checked, so an enumerator
   out of range is detected only by a call that receives it. Such an enumerator can be detected at
   compile time as well, as described below in the item "Set of all the values".
-- **Same type with and without the check.** The check adds no member and no step at run time, so
-  with and without the check a set has the same members and the same layout.
+- **Same layout.** The check adds no data and no step at run time, so a set has the same layout with
+  and without the check.
+
+### `SCL_HAS_FLAGS_ALL`
+
+- **Value.** The static member function `all()` and the operator `~` are declared only when
+  the macro expands to `1`. The macro expands to `1` when the compiler and the standard library
+  support the static reflection of C++26 (the macro `__cpp_lib_reflection` is defined), since only
+  reflection lists the enumerators. Otherwise the macro expands to `0`.
+- **Testing the macro.** The macro is always defined, so a program should test it with `#if` rather
+  than `#ifdef`.
 
 ### Member types
 
@@ -234,10 +253,15 @@ The queries on a set `set` return these results:
 - **Conversion to `bool`.** The conversion is declared `explicit`. So a set converts to `bool` in
   a condition, such as `if (set)`, but does not convert implicitly, as in the initialization
   `bool held = set;`.
-- **All the values of the enumeration.** A set has no query telling whether it holds all the values
-  of the enumeration, since without static reflection the enumerators are not available, and
-  the members of a set do not depend on whether reflection is supported. To check this, a program
-  should declare a set of all the values `all` and call `set.all_of(all)`.
+- **All the values of the enumeration.** The static member function `all()` returns the set of
+  the values of every enumerator of `Enum`. Enumerators of equal value share one bit, and a value
+  without an enumerator is not in the result. So the call `set.all_of(set.all())` returns `true`
+  exactly when the set `set` holds all the values of the enumeration.
+- **Defining the enumeration.** A program should define the enumeration with its list of enumerators
+  before the first call to `all()`. When the translation unit holds only a declaration of
+  the enumeration without that list, as in `enum class E : int;`, the call `all()` does not compile.
+- **Without the function `all()`.** When the macro `SCL_HAS_FLAGS_ALL` expands to `0`, a program
+  should declare a set of all the values `every` and call `set.all_of(every)`.
 
 ### Set algebra
 
@@ -249,17 +273,19 @@ The operators on the sets `a` and `b` return these sets:
 | `a & b` | the intersection |
 | `a ^ b` | the symmetric difference |
 | `a - b` | the difference |
+| `~a` | the complement, when the macro `SCL_HAS_FLAGS_ALL` expands to `1` |
 
 - **Value as the right operand.** The right operand can be one value of the type `Enum`. It counts
   as a set of that one value, so a value out of range is rejected.
 - **Left operand.** The operators are declared as member functions, so the left operand must be
   a set. For example, the expression `permission::write | set` does not compile.
-- **No complement operator.** A set has no complement operator `~`, since a complement needs the set
-  of all the values, while without static reflection the enumerators are not available, and
-  the members of a set do not depend on whether reflection is supported. A complement over the width
-  `BitCount` would yield values without enumerators when the enumerators are fewer than `BitCount`
-  or leave gaps between their values. So the complement of a set `set` is computed as the difference
-  `all - set`, where `all` is the set of all the values.
+- **Complement.** The expression `~set` returns the values of the enumerators that the set `set`
+  does not hold, that is, the difference `set.all() - set`. So the complement holds no value without
+  an enumerator, even when the enumerators are fewer than `BitCount` or leave gaps between their
+  values. So for a set `set` that holds a value without an enumerator, `~~set` differs from `set`.
+- **Without the operator `~`.** When the macro `SCL_HAS_FLAGS_ALL` expands to `0`, a program should
+  compute the complement of a set `set` as the difference `every - set`, where `every` is a set of
+  all the values the program declares.
 
 ### Modification
 
@@ -396,6 +422,16 @@ constexpr permissions effective = [] {
     return result;
 }();
 static_assert(effective == permissions{permission::write});
+```
+
+The set of all the values and the complement, when the macro `SCL_HAS_FLAGS_ALL` expands to `1`:
+
+<!-- snippet: example/flags/common/flags_common_example.cpp all -->
+```cpp
+#if SCL_HAS_FLAGS_ALL
+static_assert(permissions::all() == all_permissions);
+static_assert(~granted == permissions{permission::execute, permission::remove});
+#endif
 ```
 
 Iterating the values a set holds in both directions:

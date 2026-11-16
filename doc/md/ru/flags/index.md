@@ -20,7 +20,7 @@
 
 | Заголовочный файл | Страница | Объявляет |
 |---|---|---|
-| `<scl/utility/flags.h>` | [Множество значений перечисления](flags.md) | `flags`, `flags::const_iterator` |
+| `<scl/utility/flags.h>` | [Множество значений перечисления](flags.md) | `flags`, `flags::const_iterator`, `SCL_HAS_FLAGS_ALL` |
 
 ## Документация группы
 
