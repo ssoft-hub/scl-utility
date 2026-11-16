@@ -106,6 +106,34 @@ namespace scl
   width, and the message of the error reads
   `scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t`.
 
+### Requirement on the enumeration
+
+- **Range of the enumerators.** The value of every enumerator of `Enum` must lie in the range from
+  `0` to `BitCount - 1`. For example, an enumerator `invalid = -1` breaks the requirement at any
+  width, and an enumerator `count` whose value is the number of the other enumerators breaks it when
+  the width of the set equals the value of `count`.
+- **Check at compile time.** The requirement is checked at compile time when the compiler and
+  the standard library support the static reflection of C++26. A program that breaks the requirement
+  then fails to build, and the message of the error gives the cause:
+
+  | Message | Cause |
+  |---|---|
+  | `scl::flags: an enumerator of Enum has a negative value` | an enumerator has a negative value |
+  | `scl::flags: BitCount must be at least N` | the enumerators need the width `N`, which is greater than `BitCount` |
+  | `scl::flags: an enumerator of Enum exceeds every width` | the value of an enumerator fits no set |
+
+- **Point of the check.** The check runs where the class template is first instantiated with that
+  enumeration and that width, for example where an object of the set type is first created, and
+  covers only the enumerators declared before that point. The alias declaration
+  `using permissions = scl::flags<permission>;` is not such a point, since it does not instantiate
+  the template. When the enumeration is declared at the point of instantiation without its list of
+  enumerators, as in `enum class E : int;`, the enumerators of its later definition are not checked.
+- **Without reflection.** Without static reflection the requirement is not checked, so an enumerator
+  out of range is detected only by a call that receives it. Such an enumerator can be detected at
+  compile time as well, as described below in the item "Set of all the values".
+- **Same type with and without the check.** The check adds no member and no step at run time, so
+  with and without the check a set has the same members and the same layout.
+
 ### Member types
 
 The member types of a set name these types:
@@ -150,11 +178,13 @@ The member types of a set name these types:
 - **List of values.** The member functions `all_of`, `any_of` and `none_of` reject a value out of
   range in any position of the argument list, even when the earlier values already decide
   the result.
-- **Set of all the values.** A new enumerator out of range can be detected at compile time when
-  a set of all the values of the enumeration is declared `constexpr` beside the enumeration and
-  every new enumerator is added to that set. The build then fails as soon as an enumerator out of
-  range is added to the set. The constant `all_permissions` in the examples below is declared this
-  way.
+- **Source of the value.** A value out of range comes, for example, from a `static_cast` or from
+  an enumerator that breaks the requirement on the enumeration and was not checked at compile time.
+- **Set of all the values.** Even without static reflection, a new enumerator out of range can be
+  detected at compile time when a set of all the values of the enumeration is declared `constexpr`
+  beside the enumeration and every new enumerator is added to that set. The build then fails as soon
+  as an enumerator out of range is added to the set. The constant `all_permissions` in the examples
+  below is declared this way.
 
 ### Construction
 
@@ -205,8 +235,9 @@ The queries on a set `set` return these results:
   a condition, such as `if (set)`, but does not convert implicitly, as in the initialization
   `bool held = set;`.
 - **All the values of the enumeration.** A set has no query telling whether it holds all the values
-  of the enumeration, since the type of the set carries nothing about the enumerators. To check
-  this, a program should declare a set of all the values `all` and call `set.all_of(all)`.
+  of the enumeration, since without static reflection the enumerators are not available, and
+  the members of a set do not depend on whether reflection is supported. To check this, a program
+  should declare a set of all the values `all` and call `set.all_of(all)`.
 
 ### Set algebra
 
@@ -224,9 +255,10 @@ The operators on the sets `a` and `b` return these sets:
 - **Left operand.** The operators are declared as member functions, so the left operand must be
   a set. For example, the expression `permission::write | set` does not compile.
 - **No complement operator.** A set has no complement operator `~`, since a complement needs the set
-  of all the values, while the type of the set gives only its width. A complement over the width
-  would yield values without enumerators when the enumerators are fewer than `BitCount` or leave
-  gaps between their values. So the complement of a set `set` is computed as the difference
+  of all the values, while without static reflection the enumerators are not available, and
+  the members of a set do not depend on whether reflection is supported. A complement over the width
+  `BitCount` would yield values without enumerators when the enumerators are fewer than `BitCount`
+  or leave gaps between their values. So the complement of a set `set` is computed as the difference
   `all - set`, where `all` is the set of all the values.
 
 ### Modification
