@@ -41,13 +41,13 @@ namespace scl::hash
      * accidental mixing of raw integers with hash values. The `value_type` and
      * width of the hash value are derived automatically from the hasher's return type:
      *
-     * | Hasher                | `value_type`        |
-     * |-----------------------|---------------------|
-     * | `fnv1a_hasher`        | `std::uint64_t`     |
-     * | `djb2_hasher`         | `std::uint64_t`     |
-     * | `sdbm_hasher`         | `std::uint64_t`     |
-     * | `siphash_hasher<Key>` | `std::uint64_t`     |
-     * | `jenkins_ota_hasher`  | `std::uint32_t`     |
+     * | Hasher                         | `value_type`    |
+     * |--------------------------------|-----------------|
+     * | `fnv1a_hasher`                 | `std::uint64_t` |
+     * | `djb2_hasher`                  | `std::uint64_t` |
+     * | `sdbm_hasher`                  | `std::uint64_t` |
+     * | `siphash_hasher<Key>`          | `std::uint64_t` |
+     * | `jenkins_one_at_a_time_hasher` | `std::uint32_t` |
      *
      * Key properties:
      * - **`constexpr`** — hash value computed at compile time.

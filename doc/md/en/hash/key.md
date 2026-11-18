@@ -196,14 +196,14 @@ long keys with repeated substrings.
 
 ---
 
-### Jenkins One-at-a-Time — `scl::hash::jenkins_ota`
+### Jenkins One-at-a-Time — `scl::hash::jenkins_one_at_a_time`
 
 ```cpp
-#include <scl/utility/hash/jenkins_ota.h>
+#include <scl/utility/hash/jenkins_one_at_a_time.h>
 
 using namespace std::string_view_literals;
 
-constexpr auto h = scl::hash::jenkins_ota("hello"sv);
+constexpr auto h = scl::hash::jenkins_one_at_a_time("hello"sv);
 ```
 
 | Property | Value |
@@ -213,7 +213,7 @@ constexpr auto h = scl::hash::jenkins_ota("hello"sv);
 | Algorithm | Per-byte mix + finalization avalanche |
 | Chaining | No (finalization step is non-associative) |
 
-**Jenkins OAT** (Bob Jenkins, 1997) is the only 32-bit algorithm in this
+**Jenkins one-at-a-time** (Bob Jenkins, 1997) is the only 32-bit algorithm in this
 module. It applies a three-step finalization pass (`h += h<<3; h ^= h>>11;
 h += h<<15`) that ensures full avalanche — every output bit depends on every
 input bit. Use a 64-bit algorithm when a 64-bit hash value is required.
@@ -275,7 +275,7 @@ Each algorithm ships with a callable wrapper struct that satisfies the
 | `fnv1a_hasher` | `std::uint64_t` | FNV-1a |
 | `djb2_hasher` | `std::uint64_t` | djb2a |
 | `sdbm_hasher` | `std::uint64_t` | SDBM |
-| `jenkins_ota_hasher` | `std::uint32_t` | Jenkins OAT |
+| `jenkins_one_at_a_time_hasher` | `std::uint32_t` | Jenkins one-at-a-time |
 | `siphash_hasher<Key>` | `std::uint64_t` | SipHash-2-4 |
 
 ```cpp
@@ -394,7 +394,7 @@ mutably, whatever the qualification on the view itself.
 
 The constructor throws nothing where reading the range throws nothing, and its signature
 carries that condition as `noexcept(noexcept(Hasher{}(range)))`. The free functions `fnv1a`,
-`djb2`, `sdbm`, `jenkins_ota` and `siphash` carry the same conditional guarantee. The
+`djb2`, `sdbm`, `jenkins_one_at_a_time` and `siphash` carry the same conditional guarantee. The
 compiler computes it from the `noexcept` markings on the range's own operations, so one type
 carries the guarantee under one standard library and not under another. The libstdc++
 standard library leaves the iterator operations of the container `std::vector<bool>`
@@ -484,7 +484,7 @@ static_assert(handler<scl::hash::key<>{"start"sv}>::value == 1);
 | FNV-1a | 64-bit | No | Yes | Compile-time IDs, `switch`/case, embedded |
 | djb2a | 64-bit | No | Yes | Short ASCII keys, simple use |
 | SDBM | 64-bit | No | Yes | Database keys, repeated substrings |
-| Jenkins OAT | 32-bit | No | Yes | 32-bit environments, legacy interop |
+| Jenkins one-at-a-time | 32-bit | No | Yes | 32-bit environments, legacy interop |
 
 **Default `key<>`** uses `siphash_hasher<>`. If you need hash-flooding
 protection at runtime, construct a `siphash_key` from a random source and use
@@ -511,14 +511,14 @@ constexpr auto byte_view(Range&&) noexcept(...);   // view of uint8_t, least sig
 constexpr uint64_t fnv1a(Range&&, uint64_t h = offset_basis) noexcept(...);
 constexpr uint64_t djb2 (Range&&, uint64_t h = 5381) noexcept(...);
 constexpr uint64_t sdbm (Range&&, uint64_t h = 0) noexcept(...);
-constexpr uint32_t jenkins_ota(Range&&) noexcept(...);
+constexpr uint32_t jenkins_one_at_a_time(Range&&) noexcept(...);
 constexpr uint64_t siphash(Range&&, siphash_key key = siphash_default_key) noexcept(...);
 
 // Hasher structs (satisfy byte_hasher)
 struct fnv1a_hasher;
 struct djb2_hasher;
 struct sdbm_hasher;
-struct jenkins_ota_hasher;
+struct jenkins_one_at_a_time_hasher;
 template <siphash_key Key = siphash_default_key>
 struct siphash_hasher;
 

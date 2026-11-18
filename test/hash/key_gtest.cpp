@@ -2,7 +2,7 @@
 
 #include <scl/utility/hash/djb2.h>
 #include <scl/utility/hash/fnv1a.h>
-#include <scl/utility/hash/jenkins_ota.h>
+#include <scl/utility/hash/jenkins_one_at_a_time.h>
 #include <scl/utility/hash/key.h>
 #include <scl/utility/hash/sdbm.h>
 #include <scl/utility/hash/siphash.h>
@@ -39,7 +39,7 @@ TEST(KeyTypeTest, ValueTypeDeduction)
     STATIC_EXPECT_TRUE((::std::is_same_v<key<fnv1a_hasher>::value_type, ::std::uint64_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<djb2_hasher>::value_type, ::std::uint64_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<sdbm_hasher>::value_type, ::std::uint64_t>));
-    STATIC_EXPECT_TRUE((::std::is_same_v<key<jenkins_ota_hasher>::value_type, ::std::uint32_t>));
+    STATIC_EXPECT_TRUE((::std::is_same_v<key<jenkins_one_at_a_time_hasher>::value_type, ::std::uint32_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<siphash_hasher<>>::value_type, ::std::uint64_t>));
 }
 
@@ -59,7 +59,7 @@ TEST(KeyTypeTest, ValueMatchesHasherFreeFunction)
     STATIC_EXPECT_EQ(key<fnv1a_hasher>{"hello"sv}.value, fnv1a("hello"sv));
     STATIC_EXPECT_EQ(key<djb2_hasher>{"hello"sv}.value, djb2("hello"sv));
     STATIC_EXPECT_EQ(key<sdbm_hasher>{"hello"sv}.value, sdbm("hello"sv));
-    STATIC_EXPECT_EQ(key<jenkins_ota_hasher>{"hello"sv}.value, jenkins_ota("hello"sv));
+    STATIC_EXPECT_EQ(key<jenkins_one_at_a_time_hasher>{"hello"sv}.value, jenkins_one_at_a_time("hello"sv));
     STATIC_EXPECT_EQ(key<siphash_hasher<>>{"hello"sv}.value, siphash("hello"sv));
 }
 
@@ -200,7 +200,7 @@ TEST(KeyCrossAlgorithmTest, EveryHasherAgreesOnTwoSpellings)
     STATIC_EXPECT_EQ(key<fnv1a_hasher>{"hello"sv}, key<fnv1a_hasher>{held});
     STATIC_EXPECT_EQ(key<djb2_hasher>{"hello"sv}, key<djb2_hasher>{held});
     STATIC_EXPECT_EQ(key<sdbm_hasher>{"hello"sv}, key<sdbm_hasher>{held});
-    STATIC_EXPECT_EQ(key<jenkins_ota_hasher>{"hello"sv}, key<jenkins_ota_hasher>{held});
+    STATIC_EXPECT_EQ(key<jenkins_one_at_a_time_hasher>{"hello"sv}, key<jenkins_one_at_a_time_hasher>{held});
     STATIC_EXPECT_EQ(key<siphash_hasher<>>{"hello"sv}, key<siphash_hasher<>>{held});
 }
 

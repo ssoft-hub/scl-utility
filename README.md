@@ -81,7 +81,7 @@ Every group has its own umbrella header; `#include <scl/utility.h>` pulls in all
 - **Hash** — non-cryptographic compile-time hash utilities (`#include <scl/utility/hash.h>`):
   - `fnv1a`, `djb2`, `sdbm` — 64-bit hashes over a byte range; chainable
   - `byte_view` — spells a range of wider elements as the bytes a hash function takes
-  - `jenkins_ota` — 32-bit Jenkins one-at-a-time hash
+  - `jenkins_one_at_a_time` — 32-bit Jenkins one-at-a-time hash
   - `siphash` — SipHash-2-4 64-bit keyed hash (hash-flooding resistant)
   - `key<Hasher>` — strongly-typed hash value; usable as `switch`/`case` label,
     STL unordered container key, and non-type template parameter (C++20 NTTP)

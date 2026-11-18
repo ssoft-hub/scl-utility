@@ -4,7 +4,7 @@
 #include <scl/utility/hash/concepts.h>
 #include <scl/utility/hash/djb2.h>
 #include <scl/utility/hash/fnv1a.h>
-#include <scl/utility/hash/jenkins_ota.h>
+#include <scl/utility/hash/jenkins_one_at_a_time.h>
 #include <scl/utility/hash/key.h>
 #include <scl/utility/hash/sdbm.h>
 #include <scl/utility/hash/siphash.h>
@@ -772,7 +772,7 @@ TEST(HashByteViewTest, ARangeNeedsNeitherRandomAccessNorSize)
     EXPECT_EQ(fnv1a(byte_view(wide)), fnv1a(byte_view(contiguous)));
     EXPECT_EQ(djb2(byte_view(wide)), djb2(byte_view(contiguous)));
     EXPECT_EQ(sdbm(byte_view(wide)), sdbm(byte_view(contiguous)));
-    EXPECT_EQ(jenkins_ota(byte_view(wide)), jenkins_ota(byte_view(contiguous)));
+    EXPECT_EQ(jenkins_one_at_a_time(byte_view(wide)), jenkins_one_at_a_time(byte_view(contiguous)));
     EXPECT_EQ(siphash(byte_view(wide)), siphash(byte_view(contiguous)));
 }
 
@@ -1179,19 +1179,19 @@ TEST(HashElementTest, EveryHasherRefusesAnArray)
     STATIC_EXPECT_TRUE((hasher_takes<fnv1a_hasher, ::std::string_view>));
     STATIC_EXPECT_TRUE((hasher_takes<djb2_hasher, ::std::string_view>));
     STATIC_EXPECT_TRUE((hasher_takes<sdbm_hasher, ::std::string_view>));
-    STATIC_EXPECT_TRUE((hasher_takes<jenkins_ota_hasher, ::std::string_view>));
+    STATIC_EXPECT_TRUE((hasher_takes<jenkins_one_at_a_time_hasher, ::std::string_view>));
     STATIC_EXPECT_TRUE((hasher_takes<siphash_hasher<>, ::std::string_view>));
 
     STATIC_EXPECT_FALSE((hasher_takes<fnv1a_hasher, char[4]>));
     STATIC_EXPECT_FALSE((hasher_takes<djb2_hasher, char[4]>));
     STATIC_EXPECT_FALSE((hasher_takes<sdbm_hasher, char[4]>));
-    STATIC_EXPECT_FALSE((hasher_takes<jenkins_ota_hasher, char[4]>));
+    STATIC_EXPECT_FALSE((hasher_takes<jenkins_one_at_a_time_hasher, char[4]>));
     STATIC_EXPECT_FALSE((hasher_takes<siphash_hasher<>, char[4]>));
 
     STATIC_EXPECT_FALSE((hasher_takes<fnv1a_hasher, ::std::u16string_view>));
     STATIC_EXPECT_FALSE((hasher_takes<djb2_hasher, ::std::u16string_view>));
     STATIC_EXPECT_FALSE((hasher_takes<sdbm_hasher, ::std::u16string_view>));
-    STATIC_EXPECT_FALSE((hasher_takes<jenkins_ota_hasher, ::std::u16string_view>));
+    STATIC_EXPECT_FALSE((hasher_takes<jenkins_one_at_a_time_hasher, ::std::u16string_view>));
     STATIC_EXPECT_FALSE((hasher_takes<siphash_hasher<>, ::std::u16string_view>));
 }
 
@@ -1306,8 +1306,8 @@ TEST(HashElementTest, EveryFreeFunctionFollowsTheRange)
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::djb2(risky)));
     STATIC_EXPECT_TRUE(noexcept(::scl::hash::sdbm(safe)));
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::sdbm(risky)));
-    STATIC_EXPECT_TRUE(noexcept(::scl::hash::jenkins_ota(safe)));
-    STATIC_EXPECT_FALSE(noexcept(::scl::hash::jenkins_ota(risky)));
+    STATIC_EXPECT_TRUE(noexcept(::scl::hash::jenkins_one_at_a_time(safe)));
+    STATIC_EXPECT_FALSE(noexcept(::scl::hash::jenkins_one_at_a_time(risky)));
     STATIC_EXPECT_TRUE(noexcept(::scl::hash::siphash(safe)));
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::siphash(risky)));
 }
@@ -1324,8 +1324,8 @@ TEST(HashElementTest, EveryHasherFollowsTheRange)
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::djb2_hasher{}(risky)));
     STATIC_EXPECT_TRUE(noexcept(::scl::hash::sdbm_hasher{}(safe)));
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::sdbm_hasher{}(risky)));
-    STATIC_EXPECT_TRUE(noexcept(::scl::hash::jenkins_ota_hasher{}(safe)));
-    STATIC_EXPECT_FALSE(noexcept(::scl::hash::jenkins_ota_hasher{}(risky)));
+    STATIC_EXPECT_TRUE(noexcept(::scl::hash::jenkins_one_at_a_time_hasher{}(safe)));
+    STATIC_EXPECT_FALSE(noexcept(::scl::hash::jenkins_one_at_a_time_hasher{}(risky)));
     STATIC_EXPECT_TRUE(noexcept(::scl::hash::siphash_hasher<>{}(safe)));
     STATIC_EXPECT_FALSE(noexcept(::scl::hash::siphash_hasher<>{}(risky)));
 }
@@ -1366,7 +1366,7 @@ TEST(HashElementTest, EveryFreeFunctionReadsASharedBufferThroughAConstantReferen
 
     static_cast<void>(::scl::hash::djb2(named));
     static_cast<void>(::scl::hash::sdbm(named));
-    static_cast<void>(::scl::hash::jenkins_ota(named));
+    static_cast<void>(::scl::hash::jenkins_one_at_a_time(named));
     static_cast<void>(::scl::hash::siphash(named));
     static_cast<void>(::scl::hash::key<>{named});
 

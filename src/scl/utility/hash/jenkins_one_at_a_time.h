@@ -1,8 +1,8 @@
 #pragma once
 
 /**
- * @file jenkins_ota.h
- * @brief Jenkins one-at-a-time (OTA) hash algorithm, 32-bit.
+ * @file jenkins_one_at_a_time.h
+ * @brief Jenkins one-at-a-time hash algorithm, 32-bit.
  * @ingroup scl_utility_hash
  */
 
@@ -17,7 +17,7 @@
 namespace scl::hash
 {
     /**
-     * @brief Computes a Jenkins one-at-a-time (OTA) 32-bit hash over a byte range.
+     * @brief Computes a Jenkins one-at-a-time 32-bit hash over a byte range.
      * @ingroup scl_utility_hash
      *
      * Implements Bob Jenkins' one-at-a-time hash algorithm. Each byte is
@@ -35,7 +35,7 @@ namespace scl::hash
      *   h += h << 15;
      * @endcode
      *
-     * @note Jenkins OAT is a **32-bit** algorithm by definition. It returns
+     * @note Jenkins one-at-a-time is a **32-bit** algorithm by definition. It returns
      *       `std::uint32_t`, unlike the 64-bit algorithms in this module.
      *       Use @ref scl::hash::fnv1a or @ref scl::hash::djb2 when a 64-bit
      *       hash value is required.
@@ -53,23 +53,23 @@ namespace scl::hash
      *         one -
      *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
      *         the reason and for what naming a partly filled buffer takes.
-     * @return 32-bit Jenkins OAT hash value of the input range.
+     * @return 32-bit Jenkins one-at-a-time hash value of the input range.
      *
      * @par Compile-time example
      * @code
-     * #include <scl/utility/hash/jenkins_ota.h>
+     * #include <scl/utility/hash/jenkins_one_at_a_time.h>
      *
      * #include <string_view>
      *
      * using namespace std::string_view_literals;
      *
-     * constexpr auto h = scl::hash::jenkins_ota("hello"sv);
+     * constexpr auto h = scl::hash::jenkins_one_at_a_time("hello"sv);
      * static_assert(h != 0);
      * @endcode
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
-    constexpr ::std::uint32_t jenkins_ota(Range && range)
+    constexpr ::std::uint32_t jenkins_one_at_a_time(Range && range)
         noexcept(::scl::hash::detail::nothrow_traversable<Range>)
     {
         ::std::uint32_t h = 0;
@@ -90,20 +90,20 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref jenkins_ota for use with @ref scl::hash::key.
+     * @brief Callable wrapper around @ref jenkins_one_at_a_time for use with @ref scl::hash::key.
      * @ingroup scl_utility_hash
-     * @note `value_type` deduced as `std::uint32_t` (Jenkins OAT is 32-bit).
+     * @note `value_type` deduced as `std::uint32_t` (Jenkins one-at-a-time is 32-bit).
      */
-    struct jenkins_ota_hasher
+    struct jenkins_one_at_a_time_hasher
     {
         using result_type = ::std::uint32_t;
 
         template <::scl::hash::concepts::hashable_range Range>
         [[nodiscard]]
         constexpr result_type operator()(Range && range) const
-            noexcept(noexcept(::scl::hash::jenkins_ota(::std::forward<Range>(range))))
+            noexcept(noexcept(::scl::hash::jenkins_one_at_a_time(::std::forward<Range>(range))))
         {
-            return ::scl::hash::jenkins_ota(::std::forward<Range>(range));
+            return ::scl::hash::jenkins_one_at_a_time(::std::forward<Range>(range));
         }
     };
 
@@ -114,14 +114,14 @@ namespace scl::hash
 // =============================================================================
 
 /**
- * @typedef scl::hash::jenkins_ota_hasher::result_type
+ * @typedef scl::hash::jenkins_one_at_a_time_hasher::result_type
  * @brief Hash value type produced by this hasher — `std::uint32_t`, as Jenkins
  *        one-at-a-time is a 32-bit hash.
  */
 
 /**
- * @fn scl::hash::jenkins_ota_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::jenkins_ota.
+ * @fn scl::hash::jenkins_one_at_a_time_hasher::operator()(Range && range) const
+ * @brief Hashes @p range with @ref scl::hash::jenkins_one_at_a_time.
  *
  * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
  *                trivially copyable non-empty elements one byte wide that is not a bounded

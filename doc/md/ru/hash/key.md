@@ -204,14 +204,14 @@ constexpr auto h = scl::hash::sdbm("hello"sv);
 
 ---
 
-### Jenkins One-at-a-Time — `scl::hash::jenkins_ota`
+### Jenkins One-at-a-Time — `scl::hash::jenkins_one_at_a_time`
 
 ```cpp
-#include <scl/utility/hash/jenkins_ota.h>
+#include <scl/utility/hash/jenkins_one_at_a_time.h>
 
 using namespace std::string_view_literals;
 
-constexpr auto h = scl::hash::jenkins_ota("hello"sv);
+constexpr auto h = scl::hash::jenkins_one_at_a_time("hello"sv);
 ```
 
 | Свойство | Значение |
@@ -221,7 +221,7 @@ constexpr auto h = scl::hash::jenkins_ota("hello"sv);
 | Алгоритм | Пошаговое смешивание + финализирующий лавинный проход |
 | Цепочечное хеширование | Нет (финализация неассоциативна) |
 
-**Jenkins OAT** (Боб Дженкинс, 1997) — единственный 32-битный алгоритм в
+**Jenkins one-at-a-time** (Боб Дженкинс, 1997) — единственный 32-битный алгоритм в
 модуле. Финализирующий проход (`h += h<<3; h ^= h>>11; h += h<<15`) гарантирует
 полный лавинный эффект: каждый бит выходного значения зависит от каждого бита
 входного. Для 64-битного хеш-значения используйте один из других алгоритмов.
@@ -283,7 +283,7 @@ scl::hash::siphash_key runtime_key{
 | `fnv1a_hasher` | `std::uint64_t` | FNV-1a |
 | `djb2_hasher` | `std::uint64_t` | djb2a |
 | `sdbm_hasher` | `std::uint64_t` | SDBM |
-| `jenkins_ota_hasher` | `std::uint32_t` | Jenkins OAT |
+| `jenkins_one_at_a_time_hasher` | `std::uint32_t` | Jenkins one-at-a-time |
 | `siphash_hasher<Key>` | `std::uint64_t` | SipHash-2-4 |
 
 ```cpp
@@ -400,7 +400,7 @@ static_assert(a == b);                                 // одни и те же 
 
 Конструктор не выбрасывает исключений, если их не выбрасывает обход диапазона, и в его
 объявлении это записано как `noexcept(noexcept(Hasher{}(range)))`. Такое же условие стоит у
-функций `fnv1a`, `djb2`, `sdbm`, `jenkins_ota` и `siphash`. Условие проверяется по
+функций `fnv1a`, `djb2`, `sdbm`, `jenkins_one_at_a_time` и `siphash`. Условие проверяется по
 спецификациям `noexcept` у операций самого диапазона, а эти спецификации зависят от
 реализации стандартной библиотеки, и у итератора контейнера `std::vector<bool>` в реализации
 libstdc++ их нет, а в реализации MSVC есть.
@@ -490,7 +490,7 @@ static_assert(handler<scl::hash::key<>{"start"sv}>::value == 1);
 | FNV-1a | 64 | Нет | Да | Compile-time идентификаторы, `switch`/case, встроенные системы |
 | djb2a | 64 | Нет | Да | Короткие ASCII-ключи, простое использование |
 | SDBM | 64 | Нет | Да | Ключи БД, строки с повторяющимися подстроками |
-| Jenkins OAT | 32 | Нет | Да | 32-битные среды, совместимость с legacy-кодом |
+| Jenkins one-at-a-time | 32 | Нет | Да | 32-битные среды, совместимость с legacy-кодом |
 
 **`key<>` по умолчанию** использует `siphash_hasher<>`. Если требуется защита
 от хеш-флудинга во время выполнения, сконструируйте `siphash_key` из
@@ -518,14 +518,14 @@ constexpr auto byte_view(Range&&) noexcept(...);   // представление
 constexpr uint64_t fnv1a(Range&&, uint64_t h = offset_basis) noexcept(...);
 constexpr uint64_t djb2 (Range&&, uint64_t h = 5381) noexcept(...);
 constexpr uint64_t sdbm (Range&&, uint64_t h = 0) noexcept(...);
-constexpr uint32_t jenkins_ota(Range&&) noexcept(...);
+constexpr uint32_t jenkins_one_at_a_time(Range&&) noexcept(...);
 constexpr uint64_t siphash(Range&&, siphash_key key = siphash_default_key) noexcept(...);
 
 // Структуры хешеров (удовлетворяют byte_hasher)
 struct fnv1a_hasher;
 struct djb2_hasher;
 struct sdbm_hasher;
-struct jenkins_ota_hasher;
+struct jenkins_one_at_a_time_hasher;
 template <siphash_key Key = siphash_default_key>
 struct siphash_hasher;
 
