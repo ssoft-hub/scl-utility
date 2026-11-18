@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - [attribute] Kept every macro working on GCC and Clang under a caller's macro such as `hot`
 - [hash] Accepted one-byte elements, a non-`const` view and, in `djb2` and `sdbm`, a sentinel end
+- [hash] Made `std::hash` of `key` return the value of the key, in constant evaluation too
 - [meta] Fixed the names `enum_name`, `type_short_name`, `symbol_name` and their short forms give
 - [preprocessor] Made the counter take a tag of any type or with commas, and yield a plain value
 - [type_traits] Accepted a union in `member_function_like_t` and the exact method form

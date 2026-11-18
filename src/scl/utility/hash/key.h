@@ -157,7 +157,7 @@ struct std::hash<::scl::hash::key<Hasher>>
     [[nodiscard]]
     constexpr ::std::size_t operator()(::scl::hash::key<Hasher> const & k) const noexcept
     {
-        return ::std::hash<typename ::scl::hash::key<Hasher>::value_type>{}(k.value);
+        return static_cast<::std::size_t>(k.value);
     }
 };
 

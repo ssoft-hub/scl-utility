@@ -8,6 +8,7 @@
 #include <scl/utility/hash/siphash.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -203,11 +204,23 @@ TEST(KeyDefaultTest, ImplicitConversionToValueType)
 }
 
 /**
+ * @test std::hash of a key returns the value of the key converted to std::size_t, in constant
+ *       evaluation too.
+ */
+TEST(KeyDefaultTest, StdHashReturnsTheValue)
+{
+    constexpr key<> k{"std_hash"sv};
+    STATIC_EXPECT_EQ(::std::hash<key<>>{}(k), static_cast<::std::size_t>(k.value));
+    STATIC_EXPECT_EQ(
+        ::std::hash<key<jenkins_one_at_a_time_hasher>>{}(key<jenkins_one_at_a_time_hasher>{"std_hash"sv}),
+        static_cast<::std::size_t>(jenkins_one_at_a_time("std_hash"sv)));
+}
+
+/**
  * @test std::hash partial specialisation — same instance hashes consistently.
  */
 TEST(KeyDefaultTest, StdHashDeterministic)
 {
-    // std::hash<integral>::operator() is not required to be constexpr by the standard.
     ::std::hash<key<>> const h{};
     key<> const k{"std_hash"sv};
     EXPECT_EQ(h(k), h(k));
