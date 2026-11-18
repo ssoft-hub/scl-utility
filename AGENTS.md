@@ -79,6 +79,7 @@ flowchart BT
     runtime --> type_traits
     hash --> attribute
     hash --> concepts
+    flags --> attribute
     flags --> concepts
     flags --> preprocessor
     any --> attribute

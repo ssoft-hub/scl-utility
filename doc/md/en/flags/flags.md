@@ -110,11 +110,26 @@ namespace scl
   does not depend on the kind of the enumeration.
 - **Width.** The parameter `BitCount` sets the width of the set, the greatest number of values it
   can hold. The width is 32 by default. For example, a set of the type `scl::flags<permission, 4>`
-  can hold the values from `0` to `3`.
-- **Greatest width.** The width cannot exceed the greatest value of `std::size_t` minus 7. When
+  can hold the values from `0` to `3`. The width may be 0. Such a set holds no value, so the member
+  function `any()` returns `false`, the member function `none()` returns `true`, and the member
+  function `size()` returns 0.
+- **Greatest width.** The width cannot exceed the greatest value of `std::size_t` minus 63. When
   the width is greater, the build fails where the class template is first instantiated with that
   width, and the message of the error reads
-  `scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t`.
+  `scl::flags: BitCount leaves no room to round up to whole words in std::size_t`.
+- **Size and alignment.** The bits of a set are kept in an array of 32-bit integers, and in an array
+  of 64-bit integers where the width exceeds 32 and the type `std::size_t` has 64 bits. For a width
+  of at least 1 the size of a set is therefore the size of one integer multiplied by the number of
+  integers its width needs, and the alignment of a set is the alignment of that integer. For
+  example, a set of the type `scl::flags<permission, 100>` takes 16 bytes whether the type
+  `std::size_t` has 64 bits or 32 bits. The size and the alignment of a set for each width are
+  given in the table:
+
+  | Width | 64-bit `std::size_t` | 32-bit `std::size_t` |
+  |---|---|---|
+  | from 1 to 32 | 4 bytes, alignment 4 | 4 bytes, alignment 4 |
+  | from 33 to 64 | 8 bytes, alignment 8 | 8 bytes, alignment 4 |
+  | `N` above 64 | `8 * ((N + 63) / 64)` bytes, alignment 8 | `4 * ((N + 31) / 32)` bytes, alignment 4 |
 
 ### Requirement on the enumeration
 

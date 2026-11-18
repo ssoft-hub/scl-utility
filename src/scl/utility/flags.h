@@ -9,7 +9,6 @@
 #include <scl/utility/concepts/type_category.h>
 #include <scl/utility/preprocessor/exceptions.h>
 
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <concepts>
@@ -17,13 +16,49 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <type_traits>
+#include <utility>
 #include <version>
 
 #if SCL_HAS_EXCEPTIONS
 #include <stdexcept>
 #else
 #include <cstdlib>
+#endif
+
+#if defined(__POPCNT__) || defined(__AVX__) || defined(__clang__) || defined(__aarch64__) || \
+    defined(_M_ARM64) || defined(_M_ARM64EC)
+#define SCL_DETAIL_FLAGS_STD_POPCOUNT 1
+#define SCL_DETAIL_FLAGS_MSVC_POPCNT 0
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#define SCL_DETAIL_FLAGS_STD_POPCOUNT 0
+#define SCL_DETAIL_FLAGS_MSVC_POPCNT 1
+#else
+#define SCL_DETAIL_FLAGS_STD_POPCOUNT 0
+#define SCL_DETAIL_FLAGS_MSVC_POPCNT 0
+#endif
+
+#if SCL_DETAIL_FLAGS_MSVC_POPCNT
+#include <scl/utility/attribute/inline.h>
+
+#include <intrin.h>
+
+namespace scl::detail
+{
+    inline bool flags_detect_popcnt() noexcept
+    {
+        constexpr int features_leaf = 1;
+        constexpr ::std::size_t ecx = 2;
+        constexpr int popcnt_bit = 23;
+        ::std::array<int, 4> registers{};
+        __cpuid(registers.data(), features_leaf);
+        return ((registers[ecx] >> popcnt_bit) & 1) != 0;
+    }
+
+    // False before dynamic initialization, so a call made earlier counts without popcnt.
+    inline bool const flags_has_popcnt = flags_detect_popcnt();
+} // namespace scl::detail
 #endif
 
 #if defined(__cpp_lib_reflection) || defined(SCL_DOXYGEN)
@@ -33,9 +68,9 @@
 #endif
 
 #ifdef __cpp_lib_reflection
+#include <algorithm>
 #include <meta>
 #include <string_view>
-#include <utility>
 #endif
 
 /**
@@ -48,8 +83,13 @@ namespace scl::detail
     template <typename Integer>
     inline constexpr bool flags_signed_v = static_cast<Integer>(-1) < Integer{0};
 
-    // The widest set whose byte count (BitCount + 7) / 8 std::size_t can compute.
-    inline constexpr ::std::size_t flags_max_bit_count = ::std::numeric_limits<::std::size_t>::max() - 7;
+    // The widest set whose word count std::size_t can compute, with words of up to 64 bits.
+    inline constexpr ::std::size_t flags_max_bit_count = ::std::numeric_limits<::std::size_t>::max() - 63;
+
+    // 64-bit words pay off only where the target computes in 64 bits.
+    template <::std::size_t BitCount>
+    using flags_word_t = ::std::conditional_t<
+        (BitCount <= 32 || ::std::numeric_limits<::std::size_t>::digits < 64), ::std::uint32_t, ::std::uint64_t>;
 
     // Not constexpr, so a call reaching it ends constant evaluation with an error.
     [[noreturn]]
@@ -191,7 +231,7 @@ namespace scl
     private:
         static_assert(
             BitCount <= ::scl::detail::flags_max_bit_count,
-            "scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t");
+            "scl::flags: BitCount leaves no room to round up to whole words in std::size_t");
 
 #if defined(__cpp_lib_reflection) && defined(__cpp_static_assert) && __cpp_static_assert >= 202306L
         static_assert(
@@ -202,8 +242,10 @@ namespace scl
             ::scl::detail::flags_width_message_for(::scl::detail::flags_width_of_enumerators<Enum>()));
 #endif
 
-        static constexpr ::std::size_t byte_count = (BitCount + 7) / 8;
-        ::std::array<::std::byte, byte_count> m_bits{};
+        using word_type = ::scl::detail::flags_word_t<BitCount>;
+        static constexpr ::std::size_t word_bits = ::std::numeric_limits<word_type>::digits;
+        static constexpr ::std::size_t word_count = (BitCount + word_bits - 1) / word_bits;
+        ::std::array<word_type, word_count> m_words{};
 
     public:
         [[nodiscard]]
@@ -232,7 +274,7 @@ namespace scl
         [[nodiscard]]
         constexpr bool operator==(flags const & other) const noexcept
         {
-            return m_bits == other.m_bits;
+            return m_words == other.m_words;
         }
 
         [[nodiscard]]
@@ -251,47 +293,90 @@ namespace scl
         [[nodiscard]]
         constexpr bool all_of(Values... values) const
         {
-            return all_of(flags{values...});
+            if constexpr (word_count == 1)
+            {
+                auto const mask = static_cast<word_type>(
+                    (word_type{0} | ... | (word_type{1} << ordinal(values))));
+                return (m_words[0] & mask) == mask;
+            }
+            else
+            {
+                bool held = true;
+                ((held = has_bit(ordinal(values)) && held), ...);
+                return held;
+            }
         }
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool any_of(Values... values) const
         {
-            return any_of(flags{values...});
+            if constexpr (word_count == 1)
+            {
+                return (m_words[0] & (word_type{0} | ... | (word_type{1} << ordinal(values)))) != 0;
+            }
+            else
+            {
+                bool held = false;
+                ((held = has_bit(ordinal(values)) || held), ...);
+                return held;
+            }
         }
 
         template <::std::same_as<Enum>... Values>
         [[nodiscard]]
         constexpr bool none_of(Values... values) const
         {
-            return none_of(flags{values...});
+            return !any_of(values...);
         }
 
         [[nodiscard]]
         constexpr bool all_of(flags const & other) const noexcept
         {
-            return (*this & other) == other;
+            word_type missing = 0;
+            for (::std::size_t index = 0; index < word_count; ++index)
+                missing = static_cast<word_type>(
+                    missing | (other.m_words[index] & static_cast<word_type>(~m_words[index])));
+            return missing == 0;
         }
 
         [[nodiscard]]
         constexpr bool any_of(flags const & other) const noexcept
         {
-            return (*this & other).any();
+            word_type common = 0;
+            for (::std::size_t index = 0; index < word_count; ++index)
+                common = static_cast<word_type>(common | (m_words[index] & other.m_words[index]));
+            return common != 0;
         }
 
         [[nodiscard]]
         constexpr bool none_of(flags const & other) const noexcept
         {
-            return (*this & other).none();
+            return !any_of(other);
         }
 
         [[nodiscard]]
         constexpr bool any() const noexcept
         {
-            return ::std::ranges::any_of(m_bits, [](::std::byte const bits) {
-                return bits != ::std::byte{};
-            });
+#ifdef __clang__
+            // Clang turns this loop, and not a reduction or std::any_of, into a chain of or.
+            // cppcheck-suppress useStlAlgorithm
+            for (word_type const word : m_words)
+                if (word != 0)
+                    return true;
+            return false;
+#else
+            if constexpr (word_count <= 8)
+                return [this]<::std::size_t... Index>(::std::index_sequence<Index...>) {
+                    return (word_type{0} | ... | m_words[Index]) != 0;
+                }(::std::make_index_sequence<word_count>{});
+            else
+                return ::std::accumulate(
+                           m_words.begin(), m_words.end(), word_type{0},
+                           [](word_type const held, word_type const word) noexcept {
+                    return static_cast<word_type>(held | word);
+                }) != 0;
+#endif
         }
 
         [[nodiscard]]
@@ -316,8 +401,8 @@ namespace scl
         constexpr flags operator|(flags const & other) const noexcept
         {
             flags result;
-            for (::std::size_t index = 0; index < byte_count; ++index)
-                result.m_bits[index] = m_bits[index] | other.m_bits[index];
+            for (::std::size_t index = 0; index < word_count; ++index)
+                result.m_words[index] = static_cast<word_type>(m_words[index] | other.m_words[index]);
             return result;
         }
 
@@ -325,8 +410,8 @@ namespace scl
         constexpr flags operator&(flags const & other) const noexcept
         {
             flags result;
-            for (::std::size_t index = 0; index < byte_count; ++index)
-                result.m_bits[index] = m_bits[index] & other.m_bits[index];
+            for (::std::size_t index = 0; index < word_count; ++index)
+                result.m_words[index] = static_cast<word_type>(m_words[index] & other.m_words[index]);
             return result;
         }
 
@@ -334,42 +419,71 @@ namespace scl
         constexpr flags operator^(flags const & other) const noexcept
         {
             flags result;
-            for (::std::size_t index = 0; index < byte_count; ++index)
-                result.m_bits[index] = m_bits[index] ^ other.m_bits[index];
+            for (::std::size_t index = 0; index < word_count; ++index)
+                result.m_words[index] = static_cast<word_type>(m_words[index] ^ other.m_words[index]);
             return result;
         }
 
         [[nodiscard]]
         constexpr flags operator-(flags const & other) const noexcept
         {
-            flags result;
-            for (::std::size_t index = 0; index < byte_count; ++index)
-                result.m_bits[index] = m_bits[index] & ~other.m_bits[index];
-            return result;
+            flags result = *this;
+            return result -= other;
         }
 
         [[nodiscard]]
         constexpr flags operator|(Enum value) const
         {
-            return *this | flags{value};
+            if constexpr (word_count == 1)
+            {
+                flags result = *this;
+                return result |= value;
+            }
+            else
+            {
+                return with_mask(value, [](word_type const word, word_type const mask) noexcept {
+                    return static_cast<word_type>(word | mask);
+                });
+            }
         }
 
         [[nodiscard]]
         constexpr flags operator&(Enum value) const
         {
-            return *this & flags{value};
+            if constexpr (word_count == 1)
+            {
+                flags result = *this;
+                return result &= value;
+            }
+            else
+            {
+                return with_mask(value, [](word_type const word, word_type const mask) noexcept {
+                    return static_cast<word_type>(word & mask);
+                });
+            }
         }
 
         [[nodiscard]]
         constexpr flags operator^(Enum value) const
         {
-            return *this ^ flags { value };
+            if constexpr (word_count == 1)
+            {
+                flags result = *this;
+                return result ^= value;
+            }
+            else
+            {
+                return with_mask(value, [](word_type const word, word_type const mask) noexcept {
+                    return static_cast<word_type>(word ^ mask);
+                });
+            }
         }
 
         [[nodiscard]]
         constexpr flags operator-(Enum value) const
         {
-            return *this - flags{value};
+            flags result = *this;
+            return result -= value;
         }
 
 #if SCL_HAS_FLAGS_ALL
@@ -380,31 +494,132 @@ namespace scl
         }
 #endif
 
-        constexpr flags & operator|=(flags const & other) noexcept { return *this = *this | other; }
+        constexpr flags & operator|=(flags const & other) noexcept
+        {
+            for (::std::size_t index = 0; index < word_count; ++index)
+                m_words[index] = static_cast<word_type>(m_words[index] | other.m_words[index]);
+            return *this;
+        }
 
-        constexpr flags & operator&=(flags const & other) noexcept { return *this = *this & other; }
+        constexpr flags & operator&=(flags const & other) noexcept
+        {
+            for (::std::size_t index = 0; index < word_count; ++index)
+                m_words[index] = static_cast<word_type>(m_words[index] & other.m_words[index]);
+            return *this;
+        }
 
-        constexpr flags & operator^=(flags const & other) noexcept { return *this = *this ^ other; }
+        constexpr flags & operator^=(flags const & other) noexcept
+        {
+            for (::std::size_t index = 0; index < word_count; ++index)
+                m_words[index] = static_cast<word_type>(m_words[index] ^ other.m_words[index]);
+            return *this;
+        }
 
-        constexpr flags & operator|=(Enum value) { return *this = *this | value; }
+        constexpr flags & operator|=(Enum value)
+        {
+            set_bit(ordinal(value));
+            return *this;
+        }
 
-        constexpr flags & operator&=(Enum value) { return *this = *this & value; }
+        constexpr flags & operator&=(Enum value)
+        {
+            auto const position = ordinal(value);
+            auto const target = position / word_bits;
+            auto const kept = static_cast<word_type>(
+                m_words[target] & (word_type{1} << (position % word_bits)));
+            clear();
+            m_words[target] = kept;
+            return *this;
+        }
 
-        constexpr flags & operator^=(Enum value) { return *this = *this ^ value; }
+        constexpr flags & operator^=(Enum value)
+        {
+            auto const position = ordinal(value);
+            m_words[position / word_bits] = static_cast<word_type>(
+                m_words[position / word_bits] ^ (word_type{1} << (position % word_bits)));
+            return *this;
+        }
 
-        constexpr flags & operator-=(flags const & other) noexcept { return *this = *this - other; }
+        constexpr flags & operator-=(flags const & other) noexcept
+        {
+            // The complement of the whole set first: the form MSVC turns into vector instructions.
+            flags inverted = other;
+            for (::std::size_t index = 0; index < word_count; ++index)
+                inverted.m_words[index] = static_cast<word_type>(~inverted.m_words[index]);
+            for (::std::size_t index = 0; index < word_count; ++index)
+                m_words[index] = static_cast<word_type>(m_words[index] & inverted.m_words[index]);
+            return *this;
+        }
 
-        constexpr flags & operator-=(Enum value) { return *this = *this - value; }
+        constexpr flags & operator-=(Enum value)
+        {
+            auto const position = ordinal(value);
+            m_words[position / word_bits] = static_cast<word_type>(
+                m_words[position / word_bits] &
+                static_cast<word_type>(~(word_type{1} << (position % word_bits))));
+            return *this;
+        }
 
-        constexpr void clear() noexcept { m_bits = {}; }
+        constexpr void clear() noexcept
+        {
+            // The form each compiler turns into vector stores.
+#ifdef _MSC_VER
+            m_words = {};
+#else
+            m_words.fill(0);
+#endif
+        }
 
         [[nodiscard]]
         constexpr size_type size() const noexcept
         {
-            size_type count = 0;
-            for (::std::size_t index = 0; index < byte_count; ++index)
-                count += static_cast<size_type>(::std::popcount(bits_at(index)));
-            return count;
+#if SCL_DETAIL_FLAGS_STD_POPCOUNT
+            return ::std::accumulate(
+                m_words.begin(), m_words.end(), size_type{0},
+                [](size_type const count, word_type const word) noexcept {
+                return count + static_cast<size_type>(::std::popcount(word));
+            });
+#elif SCL_DETAIL_FLAGS_MSVC_POPCNT
+            // MSVC's std::popcount checks the processor for each word.
+            if (::std::is_constant_evaluated() || !::scl::detail::flags_has_popcnt)
+                return count_by_bytes_apart();
+            auto const bits = [](word_type const word) noexcept {
+#if defined(_M_X64)
+                if constexpr (sizeof(word_type) == sizeof(unsigned __int64))
+                    return static_cast<size_type>(__popcnt64(word));
+                else
+#endif
+                {
+                    static_assert(sizeof(word_type) == sizeof(unsigned int));
+                    return static_cast<size_type>(__popcnt(static_cast<unsigned int>(word)));
+                }
+            };
+            if constexpr (word_count <= 8)
+            {
+                return [this, bits]<::std::size_t... Index>(::std::index_sequence<Index...>) {
+                    return (size_type{0} + ... + bits(m_words[Index]));
+                }(::std::make_index_sequence<word_count>{});
+            }
+            else
+            {
+                size_type count = 0;
+                ::std::size_t index = 0;
+                // On some processors popcnt waits for the last write of its destination register.
+                for (; index + 4 <= word_count; index += 4)
+                {
+                    auto const first = bits(m_words[index]);
+                    auto const second = bits(m_words[index + 1]);
+                    auto const third = bits(m_words[index + 2]);
+                    auto const fourth = bits(m_words[index + 3]);
+                    count += (first + second) + (third + fourth);
+                }
+                for (; index < word_count; ++index)
+                    count += bits(m_words[index]);
+                return count;
+            }
+#else
+            return count_by_bytes();
+#endif
         }
 
         [[nodiscard]]
@@ -479,44 +694,84 @@ namespace scl
 
         constexpr void set_bit(::std::size_t position) noexcept
         {
-            m_bits[position / 8] |= (::std::byte{1} << (position % 8));
+            m_words[position / word_bits] = static_cast<word_type>(
+                m_words[position / word_bits] | (word_type{1} << (position % word_bits)));
+        }
+
+        [[nodiscard]]
+        constexpr size_type count_by_bytes() const noexcept
+        {
+            constexpr ::std::size_t words_per_sum = ::std::numeric_limits<::std::uint8_t>::max() /
+                ::std::numeric_limits<::std::uint8_t>::digits;
+            constexpr auto ones = static_cast<word_type>(~word_type{0});
+            constexpr auto pairs = static_cast<word_type>(ones / 3);
+            constexpr auto nibbles = static_cast<word_type>(ones / 15 * 3);
+            constexpr auto bytes = static_cast<word_type>(ones / 255 * 15);
+            constexpr auto halves = static_cast<word_type>(ones / 65535 * 255);
+            constexpr auto lanes = static_cast<word_type>(ones / 65535);
+            size_type count = 0;
+            for (::std::size_t first = 0; first < word_count; first += words_per_sum)
+            {
+                word_type sum = 0;
+                for (::std::size_t index = first; index < word_count && index < first + words_per_sum; ++index)
+                {
+                    auto word = m_words[index];
+                    word = static_cast<word_type>(word - ((word >> 1) & pairs));
+                    word = static_cast<word_type>((word & nibbles) + ((word >> 2) & nibbles));
+                    sum = static_cast<word_type>(sum + ((word + (word >> 4)) & bytes));
+                }
+                sum = static_cast<word_type>((sum & halves) + ((sum >> 8) & halves));
+                count += static_cast<size_type>(static_cast<word_type>(sum * lanes) >> (word_bits - 16));
+            }
+            return count;
+        }
+
+#if SCL_DETAIL_FLAGS_MSVC_POPCNT
+        // Not inlined, so a loop calling size() does not carry the software count in its body.
+        [[nodiscard]]
+        SCL_NOINLINE
+        constexpr size_type count_by_bytes_apart() const noexcept
+        {
+            return count_by_bytes();
+        }
+#endif
+
+        template <typename Combine>
+        [[nodiscard]]
+        constexpr flags with_mask(Enum value, Combine combine) const
+        {
+            auto const position = ordinal(value);
+            auto const target = position / word_bits;
+            auto const bit = static_cast<word_type>(word_type{1} << (position % word_bits));
+            flags result;
+            for (::std::size_t index = 0; index < word_count; ++index)
+                result.m_words[index] = static_cast<word_type>(
+                    combine(m_words[index], index == target ? bit : word_type{0}));
+            return result;
         }
 
         [[nodiscard]]
         constexpr bool has_bit(::std::size_t position) const noexcept
         {
-            return (m_bits[position / 8] & (::std::byte{1} << (position % 8))) != ::std::byte{};
+            return (m_words[position / word_bits] & (word_type{1} << (position % word_bits))) != 0;
         }
 
-        // Padding above `BitCount` is masked off here, so a scan over whole bytes cannot
-        // report a position outside the mask even if a padding bit were ever set.
-        [[nodiscard]]
-        constexpr ::std::uint8_t bits_at(::std::size_t index) const noexcept
-        {
-            auto const bits = ::std::to_integer<::std::uint8_t>(m_bits[index]);
-            if constexpr (BitCount % 8 != 0)
-                return index + 1 == byte_count
-                    ? static_cast<::std::uint8_t>(bits & ((1u << (BitCount % 8)) - 1u))
-                    : bits;
-            else
-                return bits;
-        }
-
+        // No bit above BitCount is ever set, so a scan over whole words reports no position
+        // outside the set.
         [[nodiscard]]
         constexpr ::std::size_t next_set(::std::size_t from) const noexcept
         {
             if (from >= BitCount)
                 return BitCount;
-
-            auto index = from / 8;
-            auto bits = static_cast<::std::uint8_t>(bits_at(index) & (0xFFu << (from % 8)));
-            while (bits == 0)
-            {
-                if (++index == byte_count)
-                    return BitCount;
-                bits = bits_at(index);
-            }
-            return (index * 8) + static_cast<::std::size_t>(::std::countr_zero(bits));
+            auto index = from / word_bits;
+            auto const rest = static_cast<word_type>(m_words[index] >> (from % word_bits));
+            if (rest != 0)
+                return from + static_cast<::std::size_t>(::std::countr_zero(rest));
+            while (++index < word_count)
+                if (m_words[index] != 0)
+                    return (index * word_bits) +
+                        static_cast<::std::size_t>(::std::countr_zero(m_words[index]));
+            return BitCount;
         }
 
         [[nodiscard]]
@@ -525,12 +780,14 @@ namespace scl
             while (before > 0)
             {
                 auto const position = before - 1;
-                auto const index = position / 8;
-                auto const bits = static_cast<::std::uint8_t>(
-                    bits_at(index) & (0xFFu >> (7 - (position % 8))));
-                if (bits != 0)
-                    return (index * 8) + 7 - static_cast<::std::size_t>(::std::countl_zero(bits));
-                before = index * 8;
+                auto const index = position / word_bits;
+                // At the top bit of a word the mask comes out as all ones.
+                auto const below = static_cast<word_type>(
+                    m_words[index] & static_cast<word_type>((word_type{2} << (position % word_bits)) - 1u));
+                if (below != 0)
+                    return (index * word_bits) + word_bits - 1 -
+                        static_cast<::std::size_t>(::std::countl_zero(below));
+                before = index * word_bits;
             }
             return before - 1;
         }
@@ -670,7 +927,7 @@ namespace scl
  * @tparam Enum     Enumeration whose values the set holds; every enumerator must have a value from
  *                  `0` to `BitCount - 1`.
  * @tparam BitCount Width of the set, the number of values it can hold, 32 by default; a set whose
- *                  width is within 6 of the greatest value of `std::size_t` does not compile.
+ *                  width is within 62 of the greatest value of `std::size_t` does not compile.
  */
 
 /**
@@ -1166,4 +1423,18 @@ namespace scl
  * the enumerators of an enumeration. Otherwise the macro expands to `0`, and neither
  * ::scl::flags::all() nor ::scl::flags::operator~() is declared. The macro is always defined, so
  * a program tests it with `#if`.
+ */
+
+/**
+ * @internal
+ * @def SCL_DETAIL_FLAGS_STD_POPCOUNT
+ * @ingroup scl_utility_flags
+ * @brief Whether std::popcount is known to compile to a count without a call and without a check of the processor.
+ */
+
+/**
+ * @internal
+ * @def SCL_DETAIL_FLAGS_MSVC_POPCNT
+ * @ingroup scl_utility_flags
+ * @brief Whether MSVC counts a word with the instruction popcnt after a check of the processor.
  */
