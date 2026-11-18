@@ -1,15 +1,11 @@
 /**
  * @example hash_key_nttp_example.cpp
- * @brief Demonstrates scl::hash::key<> as a non-type template parameter (NTTP).
+ * @brief scl::hash::key as a non-type template parameter: a type tagged by a string,
+ *        a specialisation selected by a string, and dispatch on a string known at compile time.
  *
- * In C++20 a class type may be used as an NTTP if it is a *structural type*:
- * all non-static data members must be public and of structural types.
- * scl::hash::key<> stores a single integral value, so it qualifies.
- *
- * This enables three useful compile-time patterns:
- *   1. Distinct types tagged by a compile-time string-view literal.
- *   2. Template specialisation selected by a string value.
- *   3. Generic dispatch functions keyed on compile-time strings.
+ * A key is a structural type, because every data member of it is public and of an integer type,
+ * so C++20 admits a key as a template argument. Two keys with one hash value are one template
+ * argument, whatever bytes they were built from, and keys with different values are different ones.
  */
 
 #include <scl/utility/hash/key.h>
@@ -18,84 +14,53 @@
 #include <string_view>
 #include <type_traits>
 
-using namespace ::std::string_view_literals;
+using namespace std::string_view_literals;
 
-using ::scl::hash::key;
-
-// ============================================================================
-// Pattern 1 — type tag from a compile-time string
-//
-// Two instantiations with different string keys are different types;
-// two instantiations with the same string key are the same type.
-// ============================================================================
-
-template <key<> Tag>
-struct event_tag
+//! [tag]
+template <scl::hash::key<> Tag>
+struct event
 {
-    static constexpr key<> id = Tag;
+    static constexpr scl::hash::key<> id = Tag;
 };
 
-static_assert(!::std::is_same_v<event_tag<key<>{"start"sv}>, event_tag<key<>{"stop"sv}>>);
-static_assert(::std::is_same_v<event_tag<key<>{"start"sv}>, event_tag<key<>{"start"sv}>>);
+using start_event = event<scl::hash::key<>{"start"sv}>;
+using stop_event = event<scl::hash::key<>{"stop"sv}>;
 
-// ============================================================================
-// Pattern 2 — template specialisation by string key
-//
-// Define a primary template and specialise it for each known command string.
-// The compiler selects the correct specialisation entirely at compile time.
-// ============================================================================
+static_assert(!std::is_same_v<start_event, stop_event>);
+static_assert(std::is_same_v<start_event, event<scl::hash::key<>{"start"sv}>>);
+//! [tag]
 
-template <key<> Cmd>
-struct command_handler
+//! [specialise]
+template <scl::hash::key<> Command>
+struct handler
 {
-    static void execute() { ::std::cout << "(unknown command)\n"; }
+    static void execute() { std::cout << "unknown\n"; }
 };
 
 template <>
-struct command_handler<key<>{"start"sv}>
+struct handler<scl::hash::key<>{"start"sv}>
 {
-    static void execute() { ::std::cout << "Starting...\n"; }
+    static void execute() { std::cout << "starting\n"; }
 };
 
 template <>
-struct command_handler<key<>{"stop"sv}>
+struct handler<scl::hash::key<>{"stop"sv}>
 {
-    static void execute() { ::std::cout << "Stopping...\n"; }
+    static void execute() { std::cout << "stopping\n"; }
 };
+//! [specialise]
 
-template <>
-struct command_handler<key<>{"status"sv}>
-{
-    static void execute() { ::std::cout << "Status: all systems nominal.\n"; }
-};
-
-// ============================================================================
-// Pattern 3 — generic dispatch function keyed on a compile-time string
-// ============================================================================
-
-template <key<> Cmd>
+//! [dispatch]
+template <scl::hash::key<> Command>
 void dispatch()
 {
-    command_handler<Cmd>::execute();
+    handler<Command>::execute();
 }
+//! [dispatch]
 
-// ============================================================================
-// main
-// ============================================================================
-
-int main(int, char **)
+int main()
 {
-    // Pattern 1: types are distinct for different keys.
-    using start_event = event_tag<key<>{"start"sv}>;
-    using stop_event = event_tag<key<>{"stop"sv}>;
-    static_assert(!::std::is_same_v<start_event, stop_event>);
-    static_assert(start_event::id == key<>{"start"sv});
-
-    // Pattern 2 & 3: specialisation selected by compile-time string.
-    dispatch<key{"start"sv}>();  // Starting...
-    dispatch<key{"stop"sv}>();   // Stopping...
-    dispatch<key{"status"sv}>(); // Status: all systems nominal.
-    dispatch<key{"reboot"sv}>(); // (unknown command)
-
-    return {};
+    dispatch<scl::hash::key<>{"start"sv}>();  // starting
+    dispatch<scl::hash::key<>{"stop"sv}>();   // stopping
+    dispatch<scl::hash::key<>{"reboot"sv}>(); // unknown
 }

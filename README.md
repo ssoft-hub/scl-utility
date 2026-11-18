@@ -78,11 +78,11 @@ Every group has its own umbrella header; `#include <scl/utility.h>` pulls in all
   - Free algorithm functions: `has_parent`, `parent_of`, `is_parent_of`, `is_ancestor_of`,
     `are_sibling`, `are_identical` — adapt to any type via ADL (`adl_parent`,
     `adl_has_parent`, `adl_identity`)
-- **Hash** — non-cryptographic compile-time hash utilities (`#include <scl/utility/hash.h>`):
+- **Hash** — hash functions computed at compile time and at run time (`#include <scl/utility/hash.h>`):
   - `fnv1a`, `djb2`, `sdbm` — 64-bit hashes over a byte range; chainable
   - `byte_view` — spells a range of wider elements as the bytes a hash function takes
   - `jenkins_one_at_a_time` — 32-bit Jenkins one-at-a-time hash
-  - `siphash` — SipHash-2-4 64-bit keyed hash (hash-flooding resistant)
+  - `siphash` — SipHash-2-4 64-bit hash under a 128-bit key; chosen collisions need the key
   - `key<Hasher>` — strongly-typed hash value; usable as `switch`/`case` label,
     STL unordered container key, and non-type template parameter (C++20 NTTP)
 - **Flags** - a set of values of an enumeration in place of a bit mask of an integer type
@@ -167,11 +167,11 @@ A string as a `switch` label and as a template parameter
 #include <iostream>
 #include <string_view>
 
-using namespace ::std::string_view_literals;
+using namespace std::string_view_literals;
 
-using ::scl::hash::key;
+using scl::hash::key;
 
-int code_of(::std::string_view command)
+int code_of(std::string_view command)
 {
     switch (key<>{command})
     {
@@ -191,7 +191,7 @@ static_assert(is_start<key<>{"start"sv}>);
 
 int main()
 {
-    ::std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
+    std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
 }
 ```
 
@@ -358,11 +358,23 @@ reference.
 - [`example/flags/common`](example/flags/common/flags_common_example.cpp) - a set of
   permissions with the set of all of them declared `constexpr`, queries, set algebra and iteration
   in both directions.
-- [`example/hash/key_nttp`](example/hash/key_nttp/hash_key_nttp_example.cpp) — `hash::key` as a non-type template
-  parameter: string-tagged types, specialisation by string value, compile-time dispatch.
-- [`example/hash/byte_view`](example/hash/byte_view/hash_byte_view_example.cpp) — hashing a
-  range whose elements are wider than a byte: `hash::byte_view` says which bytes are meant,
-  in an order two machines agree on.
+- [`example/hash/byte_view`](example/hash/byte_view/hash_byte_view_example.cpp) - hashing a range
+  of elements wider than a byte through `hash::byte_view`, the least significant byte first.
+- [`example/hash/concepts`](example/hash/concepts/hash_concepts_example.cpp) - the element and the
+  range a hash function takes, and a hash function of the caller's own constrained alike.
+- [`example/hash/djb2`](example/hash/djb2/hash_djb2_example.cpp),
+  [`example/hash/fnv1a`](example/hash/fnv1a/hash_fnv1a_example.cpp),
+  [`example/hash/jenkins_one_at_a_time`](example/hash/jenkins_one_at_a_time/hash_jenkins_one_at_a_time_example.cpp),
+  [`example/hash/sdbm`](example/hash/sdbm/hash_sdbm_example.cpp) - hashing text with each algorithm,
+  and continuing a value with a second range.
+- [`example/hash/key`](example/hash/key/hash_key_example.cpp) - `hash::key` built from text,
+  dispatched on in a `switch` statement, kept in an unordered map and computed by a hasher of the
+  caller's own.
+- [`example/hash/key_nttp`](example/hash/key_nttp/hash_key_nttp_example.cpp) - `hash::key` as a
+  template argument: a type tagged by a string, a specialisation selected by a string, dispatch on
+  a string known at compile time.
+- [`example/hash/siphash`](example/hash/siphash/hash_siphash_example.cpp) - SipHash-2-4 under the
+  default key, a fixed key and a key drawn at run time.
 - [`example/hierarchy/node`](example/hierarchy/node/hierarchy_node_example.cpp) — an organization
   chart built from `hierarchy::node`, reorganized with `take()` and `transfer()`.
 - [`example/hierarchy/tree`](example/hierarchy/tree/hierarchy_tree_example.cpp) — a task board on

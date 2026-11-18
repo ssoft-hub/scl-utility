@@ -2,7 +2,7 @@
 
 /**
  * @file jenkins_one_at_a_time.h
- * @brief Jenkins one-at-a-time hash algorithm, 32-bit.
+ * @brief Jenkins one-at-a-time hash of 32 bits.
  * @ingroup scl_utility_hash
  */
 
@@ -17,55 +17,22 @@
 namespace scl::hash
 {
     /**
-     * @brief Computes a Jenkins one-at-a-time 32-bit hash over a byte range.
+     * @brief Computes the Jenkins one-at-a-time hash value of 32 bits over a range of bytes.
      * @ingroup scl_utility_hash
      *
-     * Implements Bob Jenkins' one-at-a-time hash algorithm. Each byte is
-     * mixed into the accumulator with bit-shifts and XOR operations, followed
-     * by a finalization step that ensures full avalanche:
-     * @code
-     *   // Per-byte mixing:
-     *   h += static_cast<std::uint8_t>(c);
-     *   h += h << 10;
-     *   h ^= h >> 6;
+     * The function computes `h += byte`, `h += h << 10` and `h ^= h >> 6` for each byte of
+     * @p range, starting from `0`. A final step computes `h += h << 3`, `h ^= h >> 11` and
+     * `h += h << 15`, and the function takes no initial value, so a value of several ranges is
+     * computed over the ranges joined. It runs both at run time and in constant evaluation, and
+     * throws nothing where traversing @p range throws nothing.
      *
-     *   // Finalization:
-     *   h += h << 3;
-     *   h ^= h >> 11;
-     *   h += h << 15;
-     * @endcode
+     * @snippet hash/jenkins_one_at_a_time/hash_jenkins_one_at_a_time_example.cpp hash
      *
-     * @note Jenkins one-at-a-time is a **32-bit** algorithm by definition. It returns
-     *       `std::uint32_t`, unlike the 64-bit algorithms in this module.
-     *       Use @ref scl::hash::fnv1a or @ref scl::hash::djb2 when a 64-bit
-     *       hash value is required.
-     *
-     * The function is `constexpr`, allowing compile-time hash computation.
-     *
-     * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range
-     *                of trivially copyable non-empty elements one byte wide that is not a
-     *                bounded array.
-     *                `std::string_view`, `std::string`, `std::span<std::byte>` and a byte
-     *                vector are such types.
-     * @param  range  Input range to hash.
-     * @note   The bytes the range spans are the bytes hashed, and an array is refused.
-     *         The caller should name the bytes with a `std::string_view` object - `"text"sv` is
-     *         one -
-     *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
-     *         the reason and for what naming a partly filled buffer takes.
-     * @return 32-bit Jenkins one-at-a-time hash value of the input range.
-     *
-     * @par Compile-time example
-     * @code
-     * #include <scl/utility/hash/jenkins_one_at_a_time.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr auto h = scl::hash::jenkins_one_at_a_time("hello"sv);
-     * static_assert(h != 0);
-     * @endcode
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     * @param  range  Range of bytes to hash. A bounded array is refused for the reason the concept
+     *                @ref scl::hash::concepts::hashable_range gives.
+     * @return The hash value.
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
@@ -94,9 +61,11 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref jenkins_one_at_a_time for use with @ref scl::hash::key.
+     * @brief Function object that computes @ref scl::hash::jenkins_one_at_a_time for the class
+     *        template @ref scl::hash::key.
      * @ingroup scl_utility_hash
-     * @note `value_type` deduced as `std::uint32_t` (Jenkins one-at-a-time is 32-bit).
+     *
+     * @snippet hash/jenkins_one_at_a_time/hash_jenkins_one_at_a_time_example.cpp hasher
      */
     struct jenkins_one_at_a_time_hasher
     {
@@ -119,17 +88,20 @@ namespace scl::hash
 
 /**
  * @typedef scl::hash::jenkins_one_at_a_time_hasher::result_type
- * @brief Hash value type produced by this hasher — `std::uint32_t`, as Jenkins
- *        one-at-a-time is a 32-bit hash.
+ * @brief Type of the hash value, `std::uint32_t`.
  */
 
 /**
  * @fn scl::hash::jenkins_one_at_a_time_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::jenkins_one_at_a_time.
+ * @brief Returns @ref scl::hash::jenkins_one_at_a_time of @p range.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range to hash.
- * @return 32-bit Jenkins one-at-a-time hash value of @p range.
+ * The operator throws nothing where @ref scl::hash::jenkins_one_at_a_time throws nothing for
+ * @p range.
+ *
+ * @snippet hash/jenkins_one_at_a_time/hash_jenkins_one_at_a_time_example.cpp hasher
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
+ * @return The hash value of @p range.
  */

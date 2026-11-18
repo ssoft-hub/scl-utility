@@ -2,7 +2,7 @@
 
 /**
  * @file djb2.h
- * @brief djb2a — Daniel J. Bernstein's hash (XOR variant), 64-bit.
+ * @brief djb2a hash of 64 bits, the variant of the djb2 hash with an exclusive or.
  * @ingroup scl_utility_hash
  */
 
@@ -17,63 +17,24 @@
 namespace scl::hash
 {
     /**
-     * @brief Computes a djb2a 64-bit hash over a byte range.
+     * @brief Computes the djb2a hash value of 64 bits over a range of bytes.
      * @ingroup scl_utility_hash
      *
-     * Implements the XOR variant of Daniel J. Bernstein's djb2 hash
-     * (sometimes written as djb2a or "xor" variant). For each element @c c:
-     * @code
-     *   h = h * 33 ^ static_cast<std::uint8_t>(c);
-     *   // equivalently: h = ((h << 5) + h) ^ c
-     * @endcode
+     * The function computes `h = (h * 33) ^ byte` for each byte of @p range. It runs both at run
+     * time and in constant evaluation, and throws nothing where traversing @p range throws nothing.
      *
-     * djb2a differs from plain djb2 (which uses `+` instead of `^`) in that
-     * the XOR step provides better avalanche behaviour for similar inputs.
+     * An empty range leaves @p h unchanged. Passing the value of a previous call as @p h continues
+     * that call, so two ranges hashed one after the other give the value of the two joined.
      *
-     * The function is `constexpr`, allowing compile-time hash computation.
+     * @snippet hash/djb2/hash_djb2_example.cpp hash
+     * @snippet hash/djb2/hash_djb2_example.cpp chain
      *
-     * @note **Chaining:** pass the result of a previous call as @p h:
-     *       @code
-     *       #include <scl/utility/hash/djb2.h>
-     *
-     *       #include <cstdint>
-     *       #include <string_view>
-     *
-     *       using namespace std::string_view_literals;
-     *
-     *       std::uint64_t chained()
-     *       {
-     *           auto const h = scl::hash::djb2("foo"sv);
-     *           return scl::hash::djb2("bar"sv, h);   // == djb2("foobar"sv)
-     *       }
-     *       @endcode
-     *
-     * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range
-     *                of trivially copyable non-empty elements one byte wide that is not a
-     *                bounded array.
-     *                `std::string_view`, `std::string`, `std::span<std::byte>` and a byte
-     *                vector are such types.
-     * @param  range  Input range to hash.
-     * @note   The bytes the range spans are the bytes hashed, and an array is refused.
-     *         The caller should name the bytes with a `std::string_view` object - `"text"sv` is
-     *         one -
-     *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
-     *         the reason and for what naming a partly filled buffer takes.
-     * @param  h      Initial hash value. Defaults to the traditional djb2
-     *                seed `5381`.
-     * @return 64-bit djb2a hash value of the input range.
-     *
-     * @par Compile-time example
-     * @code
-     * #include <scl/utility/hash/djb2.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr auto h = scl::hash::djb2("hello"sv);
-     * static_assert(h != 0);
-     * @endcode
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     * @param  range  Range of bytes to hash. A bounded array is refused for the reason the concept
+     *                @ref scl::hash::concepts::hashable_range gives.
+     * @param  h      Initial value, by default `5381`.
+     * @return The hash value.
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
@@ -92,8 +53,11 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref djb2 for use with @ref scl::hash::key.
+     * @brief Function object that computes @ref scl::hash::djb2 for the class template
+     *        @ref scl::hash::key.
      * @ingroup scl_utility_hash
+     *
+     * @snippet hash/djb2/hash_djb2_example.cpp hasher
      */
     struct djb2_hasher
     {
@@ -116,16 +80,19 @@ namespace scl::hash
 
 /**
  * @typedef scl::hash::djb2_hasher::result_type
- * @brief Hash value type produced by this hasher — `std::uint64_t`.
+ * @brief Type of the hash value, `std::uint64_t`.
  */
 
 /**
  * @fn scl::hash::djb2_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::djb2 and its default seed.
+ * @brief Returns @ref scl::hash::djb2 of @p range with the default initial value.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range to hash.
- * @return 64-bit djb2a hash value of @p range.
+ * The operator throws nothing where @ref scl::hash::djb2 throws nothing for @p range.
+ *
+ * @snippet hash/djb2/hash_djb2_example.cpp hasher
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
+ * @return The hash value of @p range.
  */

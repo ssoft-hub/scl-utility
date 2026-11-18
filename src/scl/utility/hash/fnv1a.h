@@ -2,7 +2,7 @@
 
 /**
  * @file fnv1a.h
- * @brief FNV-1a (Fowler-Noll-Vo, variant 1a) 64-bit hash algorithm.
+ * @brief FNV-1a hash of 64 bits.
  * @ingroup scl_utility_hash
  */
 
@@ -17,64 +17,25 @@
 namespace scl::hash
 {
     /**
-     * @brief Computes an FNV-1a 64-bit hash over a byte range.
+     * @brief Computes the FNV-1a hash value of 64 bits over a range of bytes.
      * @ingroup scl_utility_hash
      *
-     * Implements the FNV-1a variant of the Fowler-Noll-Vo non-cryptographic
-     * hash algorithm with 64-bit width. For each element @c c in the range,
-     * the algorithm applies:
-     * @code
-     *   h ^= static_cast<std::uint8_t>(c);
-     *   h *= FNV_prime;  // 1099511628211
-     * @endcode
+     * The function computes `h ^= byte` and then `h *= 1099511628211` for each byte of @p range. It
+     * runs both at run time and in constant evaluation, and throws nothing where traversing
+     * @p range throws nothing.
      *
-     * The function is `constexpr`, allowing compile-time hash computation.
+     * An empty range leaves @p h unchanged. Passing the value of a previous call as @p h continues
+     * that call, so two ranges hashed one after the other give the value of the two joined.
      *
-     * @note **Chaining:** pass the result of a previous call as @p h to hash
-     *       several ranges into a single hash value:
-     *       @code
-     *       #include <scl/utility/hash/fnv1a.h>
+     * @snippet hash/fnv1a/hash_fnv1a_example.cpp hash
+     * @snippet hash/fnv1a/hash_fnv1a_example.cpp chain
      *
-     *       #include <cstdint>
-     *       #include <string_view>
-     *
-     *       using namespace std::string_view_literals;
-     *
-     *       std::uint64_t chained()
-     *       {
-     *           auto const h = scl::hash::fnv1a("foo"sv);
-     *           return scl::hash::fnv1a("bar"sv, h);   // == fnv1a("foobar"sv)
-     *       }
-     *       @endcode
-     *
-     * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range
-     *                of trivially copyable non-empty elements one byte wide that is not a
-     *                bounded array.
-     *                `std::string_view`, `std::string`, `std::span<std::byte>` and a byte
-     *                vector are such types.
-     * @param  range  Input range to hash.
-     * @note   The bytes the range spans are the bytes hashed, and an array is refused.
-     *         The caller should name the bytes with a `std::string_view` object - `"text"sv` is
-     *         one -
-     *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
-     *         the reason and for what naming a partly filled buffer takes.
-     * @param  h      Initial hash value (offset basis).
-     *                Defaults to the standard FNV-1a 64-bit offset basis
-     *                `14695981039346656037` (`0xcbf29ce484222325`).
-     *                An empty range leaves @p h unchanged and returns it as-is.
-     * @return 64-bit FNV-1a hash value of the input range.
-     *
-     * @par Compile-time example
-     * @code
-     * #include <scl/utility/hash/fnv1a.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr auto h = scl::hash::fnv1a("hello"sv);
-     * static_assert(h != 0);
-     * @endcode
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     * @param  range  Range of bytes to hash. A bounded array is refused for the reason the concept
+     *                @ref scl::hash::concepts::hashable_range gives.
+     * @param  h      Initial value, by default the FNV-1a offset basis `14695981039346656037`.
+     * @return The hash value.
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
@@ -95,8 +56,11 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref fnv1a for use with @ref scl::hash::key.
+     * @brief Function object that computes @ref scl::hash::fnv1a for the class template
+     *        @ref scl::hash::key.
      * @ingroup scl_utility_hash
+     *
+     * @snippet hash/fnv1a/hash_fnv1a_example.cpp hasher
      */
     struct fnv1a_hasher
     {
@@ -119,16 +83,19 @@ namespace scl::hash
 
 /**
  * @typedef scl::hash::fnv1a_hasher::result_type
- * @brief Hash value type produced by this hasher — `std::uint64_t`.
+ * @brief Type of the hash value, `std::uint64_t`.
  */
 
 /**
  * @fn scl::hash::fnv1a_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::fnv1a and its default offset basis.
+ * @brief Returns @ref scl::hash::fnv1a of @p range with the default initial value.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range to hash.
- * @return 64-bit FNV-1a hash value of @p range.
+ * The operator throws nothing where @ref scl::hash::fnv1a throws nothing for @p range.
+ *
+ * @snippet hash/fnv1a/hash_fnv1a_example.cpp hasher
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
+ * @return The hash value of @p range.
  */

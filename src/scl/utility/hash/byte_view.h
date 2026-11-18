@@ -2,7 +2,7 @@
 
 /**
  * @file byte_view.h
- * @brief Spells a range of wider elements as the bytes the ScL hash functions take.
+ * @brief View of a range of integers as the bytes the ScL hash functions take.
  * @ingroup scl_utility_hash
  */
 
@@ -184,56 +184,30 @@ namespace scl::hash
     } // namespace detail
 
     /**
-     * @brief Views @p range as the little-endian bytes of its elements.
+     * @brief Returns a view of @p range as the bytes of its elements, the least significant byte
+     *        first.
      * @ingroup scl_utility_hash
      *
-     * The hash functions take a range of byte-sized elements, so a range of wider ones
-     * has to say which bytes it means before it can be hashed. This is that step, written
-     * where a reader can see it:
-     * @code
-     * #include <scl/utility/hash/byte_view.h>
-     * #include <scl/utility/hash/fnv1a.h>
+     * A hash function takes a range of one-byte elements only, so a range of wider elements passes
+     * through this view to be hashed. Each element gives `sizeof(element)` bytes, the least
+     * significant first, whatever byte order the platform uses, so two platforms hash one input
+     * alike. A one-byte element passes through unchanged.
      *
-     * #include <string_view>
+     * @snippet hash/byte_view/hash_byte_view_example.cpp wide
+     * @snippet hash/byte_view/hash_byte_view_example.cpp order
      *
-     * using namespace std::string_view_literals;
+     * The view reads its source lazily. A named container must outlive the view, because the view
+     * refers to it. A named view is copied into the result, and a container passed as a temporary
+     * is moved into it. The view is a forward range where the source is one, and an input range
+     * otherwise. It is sized where the source is sized, and is iterated through a constant
+     * reference where the source is. The function throws nothing where
+     * `std::views::all(std::forward<Range>(range))` and moving its result throw nothing.
      *
-     * constexpr auto text = u"start"sv;
-     * auto const value = scl::hash::fnv1a(scl::hash::byte_view(text));
-     * @endcode
-     *
-     * Each element contributes `sizeof(element)` bytes, least significant first, whatever
-     * the platform's own byte order - two machines hash one input alike. A byte-sized
-     * element passes through unchanged, so the view is also a no-op where none is needed.
-     *
-     * The result is a lazy view. Where @p range is a named container the view reads through
-     * to it, so that container must outlive the view; a named view is copied into the
-     * result and a container handed over as a temporary is moved into it, and neither asks
-     * anything of the caller. The view is forward where the source is forward, sized where
-     * the source is sized, and iterated through a `const` reference where the source is. It
-     * is never more than a forward range, whatever the source offers.
-     *
-     * @tparam Range  Any range whose element satisfies
-     *                @ref scl::hash::concepts::integer_element and which is not a bounded
-     *                array. The array rule is the one the concept
-     *                @ref scl::hash::concepts::hashable_range states, over the wider element
-     *                this view takes. Neither random access nor a reported size is asked
-     *                for, and a `std::list` container, a `std::forward_list` container and
-     *                a filtered view are spelled the way a `std::span` object is.
-     * @param  range  Range to view. Must be a range a view can be taken of and kept -
-     *                a `std::string_view` object, a `std::span` object, or a container,
-     *                named or handed over as a temporary.
-     * @return A `std::ranges::view` of `std::uint8_t`.
-     *
-     * @note An array is refused here for the reason the concept
-     *       @ref scl::hash::concepts::hashable_range gives. `byte_view(u"AB"sv)` is the bytes
-     *       of the two characters named, and `byte_view(std::span{buffer})` is the bytes of
-     *       every element of the buffer; both say how much of the storage is the input, and
-     *       the type of an array does not.
-     *
-     * @note A wide string is a different input from its narrow counterpart, since every
-     *       element contributes its full width, and `byte_view(u"AB"sv)` is four bytes where
-     *       `byte_view("AB"sv)` is two.
+     * @tparam Range  Type of the range, whose element satisfies the concept
+     *                @ref scl::hash::concepts::integer_element and which is not a bounded array,
+     *                for the reason the concept @ref scl::hash::concepts::hashable_range gives.
+     * @param  range  Range to view. A view, or a container named or passed as a temporary.
+     * @return A view whose elements are `std::uint8_t`.
      */
     template <::std::ranges::viewable_range Range>
     [[nodiscard]]

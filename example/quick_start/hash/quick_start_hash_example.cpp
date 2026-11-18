@@ -9,11 +9,11 @@
 #include <iostream>
 #include <string_view>
 
-using namespace ::std::string_view_literals;
+using namespace std::string_view_literals;
 
-using ::scl::hash::key;
+using scl::hash::key;
 
-int code_of(::std::string_view command)
+int code_of(std::string_view command)
 {
     switch (key<>{command})
     {
@@ -33,6 +33,6 @@ static_assert(is_start<key<>{"start"sv}>);
 
 int main()
 {
-    ::std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
+    std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
 }
 //! [quick_start]

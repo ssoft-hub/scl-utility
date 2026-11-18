@@ -1,12 +1,11 @@
 /**
  * @example hash_byte_view_example.cpp
- * @brief Hashing a range whose elements are wider than a byte.
+ * @brief Hashing a range whose elements are wider than a byte through scl::hash::byte_view.
  *
- * The hash functions read one byte per element, so they take a range of byte-sized
- * elements only. A `std::u16string_view` is not one: each of its code units carries two
- * bytes, and there is no single answer to which of them the hash function should see. Passing it
- * is a compile error rather than a silent truncation — @ref scl::hash::byte_view is where
- * the answer is spelled out.
+ * The hash functions read one byte per element, so they take a range of one-byte elements only.
+ * Each code unit of a std::u16string_view carries two bytes, and a hash function given one does not
+ * compile. The function template scl::hash::byte_view states which bytes are hashed: every byte of
+ * every element, the least significant first.
  */
 
 #include <scl/utility/hash/byte_view.h>
@@ -19,59 +18,47 @@
 #include <string_view>
 #include <vector>
 
-using ::scl::hash::byte_view;
-using ::scl::hash::fnv1a;
-using ::scl::hash::key;
+using namespace std::string_view_literals;
 
-// ============================================================================
-// A wide string reaches a hash value through byte_view, and only through it
-// ============================================================================
+//! [wide]
+constexpr std::uint64_t wide_start = scl::hash::fnv1a(scl::hash::byte_view(u"start"sv));
 
-// fnv1a(::std::u16string_view{u"start"}) does not compile: char16_t is two bytes wide.
-// Saying byte_view is saying which bytes are meant.
-constexpr auto wide_value = fnv1a(byte_view(::std::u16string_view{u"start"}));
-
-// Every bit of every code unit reaches the hash value, so two texts that differ above the low
-// byte are two inputs — the low bytes of both spell "\x00\x00".
+static_assert(wide_start != scl::hash::fnv1a("start"sv));
 static_assert(
-    fnv1a(byte_view(::std::u16string_view{u"Ā"})) != fnv1a(byte_view(::std::u16string_view{u"Ȁ"})));
+    scl::hash::fnv1a(scl::hash::byte_view(u"\u0100"sv)) !=
+    scl::hash::fnv1a(scl::hash::byte_view(u"\u0200"sv)));
+//! [wide]
 
-// A wide spelling is its own input: it carries the zero bytes the narrow one does not.
-static_assert(wide_value != fnv1a(::std::string_view{"start"}));
+//! [order]
+constexpr std::uint32_t numbers[]{0x04030201U};
 
-// ============================================================================
-// The byte order is the value's, not the machine's
-// ============================================================================
+static_assert(
+    scl::hash::fnv1a(scl::hash::byte_view(std::span{numbers})) == scl::hash::fnv1a("\x01\x02\x03\x04"sv));
+//! [order]
 
-// Each element contributes its bytes least significant first, whatever the host does with
-// them in memory, so two machines hash one input alike.
-constexpr ::std::uint32_t numbers[]{0x04030201U};
-static_assert(fnv1a(byte_view(::std::span{numbers})) == fnv1a(::std::string_view{"\x01\x02\x03\x04", 4}));
+//! [narrow]
+static_assert(scl::hash::fnv1a(scl::hash::byte_view("start"sv)) == scl::hash::fnv1a("start"sv));
+//! [narrow]
 
-// ============================================================================
-// A byte-sized element passes straight through
-// ============================================================================
-
-// Saying byte_view where none is needed costs nothing and changes nothing.
-static_assert(fnv1a(byte_view(::std::string_view{"start"})) == fnv1a(::std::string_view{"start"}));
-
-int code_of(::std::u16string_view const command)
+//! [switch]
+static int code_of(std::u16string_view const command)
 {
-    switch (key<>{byte_view(command)})
+    switch (scl::hash::key<>{scl::hash::byte_view(command)})
     {
-    case key<>{byte_view(::std::u16string_view{u"start"})}:
+    case scl::hash::key<>{scl::hash::byte_view(u"start"sv)}:
         return 1;
-    case key<>{byte_view(::std::u16string_view{u"stop"})}:
+    case scl::hash::key<>{scl::hash::byte_view(u"stop"sv)}:
         return 2;
     default:
         return 0;
     }
 }
+//! [switch]
 
 int main()
 {
-    ::std::cout << code_of(u"start") << code_of(u"stop") << code_of(u"pause") << '\n'; // 120
+    std::cout << code_of(u"start") << code_of(u"stop") << code_of(u"pause") << '\n'; // 120
 
-    ::std::vector<::std::uint32_t> const identifiers{1U, 2U, 3U};
-    ::std::cout << (fnv1a(byte_view(identifiers)) != 0) << '\n'; // 1
+    std::vector<std::uint32_t> const identifiers{1U, 2U, 3U};
+    std::cout << (scl::hash::fnv1a(scl::hash::byte_view(identifiers)) != 0) << '\n'; // 1
 }
