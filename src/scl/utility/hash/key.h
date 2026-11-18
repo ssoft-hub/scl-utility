@@ -12,22 +12,31 @@
 #include <concepts>
 #include <cstddef>
 #include <functional>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace scl::hash::concepts
 {
     /**
-     * @brief Concept satisfied by any default-constructible callable that maps
-     *        a byte range to an integral hash value and exposes a `result_type` typedef.
+     * @brief Satisfied when @p Hasher computes a hash value of type `Hasher::result_type` from text.
      * @ingroup scl_utility_hash
      *
-     * Used to constrain the `Hasher` parameter of @ref scl::hash::key.
+     * An object of @p Hasher is created by default initialisation, and its constant call
+     * operator takes a `std::string_view` and returns `Hasher::result_type`, an integer type.
+     * The class template @ref scl::hash::key requires this of its hasher, so a type without such
+     * a call operator is rejected where `key<Hasher>` is named rather than inside a constructor.
+     *
+     * @tparam Hasher  Type to check.
      */
     // clang-format off
-    template <typename H>
-    concept byte_hasher = ::std::default_initializable<H>
-            && requires { typename H::result_type; }
-            && ::std::integral<typename H::result_type>;
+    template <typename Hasher>
+    concept byte_hasher = ::std::default_initializable<Hasher>
+            && requires { typename Hasher::result_type; }
+            && ::std::integral<typename Hasher::result_type>
+            && requires(Hasher const & hasher, ::std::string_view const text) {
+                   { hasher(text) } -> ::std::same_as<typename Hasher::result_type>;
+               };
     // clang-format on
 } // namespace scl::hash::concepts
 
@@ -119,8 +128,10 @@ namespace scl::hash
 
         template <::scl::hash::concepts::hashable_range Range>
         explicit constexpr key(Range && range) /**/
-            noexcept(noexcept(Hasher{}(::std::forward<Range>(range))))
-            : value{Hasher{}(::std::forward<Range>(range))}
+            noexcept(noexcept(static_cast<Hasher const &>(Hasher{})(::std::declval<Range>())))
+            requires(::std::invocable<Hasher const &, Range>) &&
+            (::std::same_as<::std::invoke_result_t<Hasher const &, Range>, value_type>)
+            : value{static_cast<Hasher const &>(Hasher{})(::std::forward<Range>(range))}
         {}
 
         [[nodiscard]]
