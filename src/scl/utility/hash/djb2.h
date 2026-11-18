@@ -78,7 +78,11 @@ namespace scl::hash
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
     constexpr ::std::uint64_t djb2(Range && range, ::std::uint64_t h = 5381ull)
-        noexcept(::scl::hash::detail::nothrow_traversable<Range>)
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
+        noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
+#endif
     {
         for (::std::ranges::range_value_t<Range> const c :
             ::scl::hash::detail::read_only(::std::forward<Range>(range)))

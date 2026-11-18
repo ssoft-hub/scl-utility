@@ -1283,7 +1283,7 @@ TEST(HashElementTest, NoexceptFollowsTheRange)
  */
 TEST(HashElementTest, EveryOperationTheConceptNamesIsAnswered)
 {
-    using ::scl::hash::detail::nothrow_iterable;
+    using ::scl::hash::detail::concepts::nothrow_iterable;
 
     STATIC_EXPECT_TRUE(nothrow_iterable<throwing_range<throwing_operation::none> &>);
     STATIC_EXPECT_FALSE(nothrow_iterable<throwing_range<throwing_operation::begin> &>);
@@ -1335,7 +1335,7 @@ TEST(HashElementTest, EveryHasherFollowsTheRange)
  */
 TEST(HashElementTest, TheConceptComparesTheIteratorAgainstTheEnd)
 {
-    STATIC_EXPECT_FALSE(::scl::hash::detail::nothrow_iterable<distinct_sentinel_range &>);
+    STATIC_EXPECT_FALSE(::scl::hash::detail::concepts::nothrow_iterable<distinct_sentinel_range &>);
 }
 
 /**
@@ -1381,7 +1381,7 @@ TEST(HashElementTest, AWiderElementUnderAConstantTraversalIsLeftToTheMutableOne)
 {
     widening_range source;
 
-    STATIC_EXPECT_FALSE(::scl::hash::detail::same_element_as_const<widening_range>);
+    STATIC_EXPECT_FALSE(::scl::hash::detail::concepts::same_element_as_const<widening_range>);
     STATIC_EXPECT_TRUE(::std::ranges::range<widening_range const>);
     EXPECT_EQ(::scl::hash::fnv1a(source), ::scl::hash::fnv1a(::std::string_view{"abc"}));
 }

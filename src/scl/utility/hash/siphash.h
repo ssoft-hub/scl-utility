@@ -128,7 +128,11 @@ namespace scl::hash
     [[nodiscard]]
     constexpr ::std::uint64_t siphash(
         Range && range, ::scl::hash::siphash_key const key = ::scl::hash::siphash_default_key)
-        noexcept(::scl::hash::detail::nothrow_traversable<Range>)
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
+        noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
+#endif
     {
         // State initialised from key XOR'd with magic constants spelling
         // "somepseudorandomlygeneratedbytes".
@@ -185,7 +189,7 @@ namespace scl::hash
      *
      * @tparam Key  128-bit SipHash key. Defaults to @ref siphash_default_key.
      */
-    template <siphash_key Key = siphash_default_key>
+    template <::scl::hash::siphash_key Key = ::scl::hash::siphash_default_key>
     struct siphash_hasher
     {
         using result_type = ::std::uint64_t;

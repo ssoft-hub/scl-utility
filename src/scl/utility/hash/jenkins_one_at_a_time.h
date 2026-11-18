@@ -70,7 +70,11 @@ namespace scl::hash
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
     constexpr ::std::uint32_t jenkins_one_at_a_time(Range && range)
-        noexcept(::scl::hash::detail::nothrow_traversable<Range>)
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
+        noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
+#endif
     {
         ::std::uint32_t h = 0;
 

@@ -29,10 +29,8 @@ namespace scl::hash
         private:
             using element_type = ::std::ranges::range_value_t<Base>;
 
-            /// The source as it is traversed, through a reference to a constant where that
-            /// reads the same elements, and as it stands where it does not.
-            using source_type =
-                ::std::conditional_t<::scl::hash::detail::same_element_as_const<Base>, Base const, Base>;
+            using source_type = ::std::conditional_t<
+                ::scl::hash::detail::concepts::same_element_as_const<Base>, Base const, Base>;
 
             using bits_type = ::scl::hash::detail::element_bits_t<element_type>;
 
@@ -52,48 +50,48 @@ namespace scl::hash
                 using sentinel_type = ::std::ranges::sentinel_t<source_type>;
 
             private:
-                iterator_type position{};
-                sentinel_type last{};
-                bits_type remaining{};
-                ::std::size_t index{0};
-
                 static constexpr bool nothrow_traversal = ::std::is_nothrow_move_constructible_v<iterator_type> &&
                     ::std::is_nothrow_move_constructible_v<sentinel_type> &&
                     noexcept(::std::declval<iterator_type &>() == ::std::declval<sentinel_type &>()) &&
                     noexcept(++::std::declval<iterator_type &>()) &&
                     noexcept(element_type(*::std::declval<iterator_type &>()));
 
+                iterator_type m_position{};
+                sentinel_type m_last{};
+                bits_type m_remaining{};
+                ::std::size_t m_index{0};
+
             public:
                 cursor() = default;
 
                 constexpr cursor(iterator_type position, sentinel_type last) /**/
                     noexcept(nothrow_traversal)
-                    : position{::std::move(position)}
-                    , last{::std::move(last)}
+                    : m_position{::std::move(position)}
+                    , m_last{::std::move(last)}
                 {
-                    if (!(this->position == this->last))
-                        remaining = ::scl::hash::detail::element_bits(element_type(*this->position));
+                    if (!(m_position == m_last))
+                        m_remaining = ::scl::hash::detail::element_bits(element_type(*m_position));
                 }
 
                 [[nodiscard]]
                 constexpr value_type operator*() const noexcept
                 {
-                    return static_cast<value_type>(remaining & 0xFFU);
+                    return static_cast<value_type>(m_remaining & 0xFFU);
                 }
 
                 constexpr cursor & operator++() /**/
                     noexcept(nothrow_traversal)
                 {
-                    if (++index == byte_range::element_width)
+                    if (++m_index == byte_range::element_width)
                     {
-                        index = 0;
-                        ++position;
-                        if (!(position == last))
-                            remaining = ::scl::hash::detail::element_bits(element_type(*position));
+                        m_index = 0;
+                        ++m_position;
+                        if (!(m_position == m_last))
+                            m_remaining = ::scl::hash::detail::element_bits(element_type(*m_position));
                     }
                     else
                     {
-                        remaining = static_cast<bits_type>(remaining >> 8U);
+                        m_remaining = static_cast<bits_type>(m_remaining >> 8U);
                     }
                     return *this;
                 }
@@ -117,48 +115,48 @@ namespace scl::hash
 
                 [[nodiscard]]
                 friend constexpr bool operator==(cursor const & left, cursor const & right)
-                    noexcept(noexcept(left.position == right.position))
+                    noexcept(noexcept(left.m_position == right.m_position))
                     requires(::std::equality_comparable<iterator_type>)
                 {
-                    return left.position == right.position && left.index == right.index;
+                    return left.m_position == right.m_position && left.m_index == right.m_index;
                 }
 
                 [[nodiscard]]
                 friend constexpr bool operator==(
                     cursor const & left, [[maybe_unused]] ::std::default_sentinel_t const sentinel)
-                    noexcept(noexcept(left.position == left.last))
+                    noexcept(noexcept(left.m_position == left.m_last))
                 {
-                    return left.position == left.last;
+                    return left.m_position == left.m_last;
                 }
             };
 
         private:
-            Base source{};
-
             static constexpr ::std::size_t element_width = sizeof(element_type);
+
+            Base m_source{};
 
         public:
             byte_range() = default;
 
             constexpr explicit byte_range(Base source)
                 noexcept(::std::is_nothrow_move_constructible_v<Base>)
-                : source{::std::move(source)}
+                : m_source{::std::move(source)}
             {}
 
             [[nodiscard]]
-            constexpr auto begin()
-                noexcept(noexcept(cursor{::std::ranges::begin(source), ::std::ranges::end(source)}))
-                requires(!::scl::hash::detail::same_element_as_const<Base>)
+            constexpr auto begin() noexcept(
+                noexcept(cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)}))
+                requires(!::scl::hash::detail::concepts::same_element_as_const<Base>)
             {
-                return cursor{::std::ranges::begin(source), ::std::ranges::end(source)};
+                return cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)};
             }
 
             [[nodiscard]]
-            constexpr auto begin() const
-                noexcept(noexcept(cursor{::std::ranges::begin(source), ::std::ranges::end(source)}))
-                requires(::scl::hash::detail::same_element_as_const<Base>)
+            constexpr auto begin() const noexcept(
+                noexcept(cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)}))
+                requires(::scl::hash::detail::concepts::same_element_as_const<Base>)
             {
-                return cursor{::std::ranges::begin(source), ::std::ranges::end(source)};
+                return cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)};
             }
 
             [[nodiscard]]
@@ -169,18 +167,18 @@ namespace scl::hash
 
             [[nodiscard]]
             constexpr auto size() const /**/
-                noexcept(noexcept(::std::ranges::size(source)))
+                noexcept(noexcept(::std::ranges::size(m_source)))
                 requires(::std::ranges::sized_range<Base const>)
             {
-                return ::std::ranges::size(source) * element_width;
+                return ::std::ranges::size(m_source) * element_width;
             }
 
             [[nodiscard]]
             constexpr auto size() /**/
-                noexcept(noexcept(::std::ranges::size(source)))
+                noexcept(noexcept(::std::ranges::size(m_source)))
                 requires(::std::ranges::sized_range<Base>) && (!::std::ranges::sized_range<Base const>)
             {
-                return ::std::ranges::size(source) * element_width;
+                return ::std::ranges::size(m_source) * element_width;
             }
         };
     } // namespace detail
@@ -240,8 +238,12 @@ namespace scl::hash
     template <::std::ranges::viewable_range Range>
     [[nodiscard]]
     constexpr auto byte_view(Range && range) /**/
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
         noexcept(noexcept(::scl::hash::detail::byte_range<::scl::hash::detail::viewed_source_t<Range>>{
             ::std::views::all(::scl::hash::detail::view_source(::std::forward<Range>(range)))}))
+#endif
         requires(!::scl::concepts::bounded_array<::std::remove_cvref_t<Range>>) &&
         (::scl::hash::concepts::integer_element<::std::ranges::range_value_t<Range>>)
     {

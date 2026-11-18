@@ -118,7 +118,7 @@ namespace scl::hash
      *       the concept @ref scl::hash::concepts::hashable_range gives the reason and what
      *       naming a partly filled buffer takes.
      */
-    template <concepts::byte_hasher Hasher = siphash_hasher<>>
+    template <::scl::hash::concepts::byte_hasher Hasher = ::scl::hash::siphash_hasher<>>
     struct key
     {
         using hasher_type = Hasher;
