@@ -13,10 +13,14 @@ The other templates of the group cast a value to the category and qualifiers of 
 the type of a pointer to a member from the object type, choose one overload of a function or
 a member function, and find the parts of the signature of a callable type.
 
+The tag `scl::constant_evaluated` forces the expression on its left to be computed during
+compilation in a context that is not constant.
+
 - Header: `#include <scl/utility/type_traits.h>`
 
 | Header | Page | Declares |
 |---|---|---|
+| `<scl/utility/type_traits/constant_evaluated.h>` | [Computing an expression during compilation](constant_evaluated.md) | `scl::constant_evaluated`, `scl::constant_evaluated_t` |
 | `<scl/utility/type_traits/detection.h>` | [Expression presence detection](detection.md) | `scl::is_detected`, `scl::detected_t`, `scl::detected_or`, `scl::is_detected_exact`, `scl::is_detected_convertible`, `scl::nonesuch` |
 | `<scl/utility/type_traits/detection/function.h>` | [Function presence detection](function_detection.md) | `SCL_FUNCTION_DETECTION` |
 | `<scl/utility/type_traits/detection/method.h>` | [Member function presence detection](method_detection.md) | `SCL_METHOD_DETECTION` |
@@ -51,8 +55,14 @@ a member function, and find the parts of the signature of a callable type.
 - [Finding the signature of a callable type](signature.md) - the result type, the parameter types,
   the qualifiers and other properties of functions, member functions and lambda expressions
 
+### Evaluation
+
+- [Computing an expression during compilation](constant_evaluated.md) - the value of an expression
+  computed while the program compiles, with the function it calls left `constexpr`
+
 ### Examples
 
+- [`example/type_traits/constant_evaluated`](../../../../example/type_traits/constant_evaluated/type_traits_constant_evaluated_example.cpp)
 - [`example/type_traits/detection`](../../../../example/type_traits/detection/type_traits_detection_example.cpp)
 - [`example/type_traits/forward_like`](../../../../example/type_traits/forward_like/type_traits_forward_like_example.cpp)
 - [`example/type_traits/function_detection`](../../../../example/type_traits/function_detection/type_traits_function_detection_example.cpp)

@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - [preprocessor] Added `SCL_HAS_RTTI`, `SCL_HAS_EXCEPTIONS` and `SCL_HAS_THREADS`
 - [runtime] Added `scl::type_name(object)`, `type_short_name(object)` and `scl::enum_string`
 - [type_traits] Added `signature_t`, `member_overload_cast`, `<=>` and C++23 member detection
+- [type_traits] Added `constant_evaluated`, forcing an expression to be computed at compile time
 - Added runnable examples, a Quick start among them, and a version selector to the reference
 
 ### Changed

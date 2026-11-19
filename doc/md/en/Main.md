@@ -121,14 +121,9 @@ per tag type read and advanced at compile time.
 
 [To the group](preprocessor/index.md)
 
-### Type traits - detection of expressions and building of types
+### Type traits - types and expressions at compile time
 
-The templates of the group tell, while the program compiles, whether an expression is valid,
-whether a function or a member function can be called and whether an operator applies to operands
-of given types, and what type the result has. The templates of the group also cast a value to
-the kind of reference and the cv-qualifiers of another type, build the type of a pointer
-to a member from the object type, choose one overload of a function or a member
-function, and find the parts of the signature of a callable type.
+The group holds templates for working with types and expressions while the program compiles.
 
 [To the group](type_traits/index.md)
 

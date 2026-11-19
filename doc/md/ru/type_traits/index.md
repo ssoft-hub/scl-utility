@@ -13,10 +13,14 @@
 другого типа, построить тип указателя на член по типу объекта, выбрать одну перегрузку функции
 или метода и определить части сигнатуры вызываемого типа.
 
+Метка `scl::constant_evaluated` позволяет вычислить выражение слева от неё во время компиляции
+вне константного контекста.
+
 - Заголовок: `#include <scl/utility/type_traits.h>`
 
 | Заголовок | Страница | Объявляет |
 |---|---|---|
+| `<scl/utility/type_traits/constant_evaluated.h>` | [Вычисление выражения при компиляции](constant_evaluated.md) | `scl::constant_evaluated`, `scl::constant_evaluated_t` |
 | `<scl/utility/type_traits/detection.h>` | [Обнаружение наличия выражения](detection.md) | `scl::is_detected`, `scl::detected_t`, `scl::detected_or`, `scl::is_detected_exact`, `scl::is_detected_convertible`, `scl::nonesuch` |
 | `<scl/utility/type_traits/detection/function.h>` | [Обнаружение наличия функции](function_detection.md) | `SCL_FUNCTION_DETECTION` |
 | `<scl/utility/type_traits/detection/method.h>` | [Обнаружение наличия метода](method_detection.md) | `SCL_METHOD_DETECTION` |
@@ -50,8 +54,14 @@
 - [Определение сигнатуры вызываемого типа](signature.md) - тип результата, типы параметров,
   квалификаторы и другие свойства функций, методов и лямбда-выражений
 
+### Вычисление
+
+- [Вычисление выражения при компиляции](constant_evaluated.md) - значение выражения вычисляется
+  во время компиляции программы, а вызываемая в нём функция остаётся `constexpr`
+
 ### Примеры
 
+- [`example/type_traits/constant_evaluated`](../../../../example/type_traits/constant_evaluated/type_traits_constant_evaluated_example.cpp)
 - [`example/type_traits/detection`](../../../../example/type_traits/detection/type_traits_detection_example.cpp)
 - [`example/type_traits/forward_like`](../../../../example/type_traits/forward_like/type_traits_forward_like_example.cpp)
 - [`example/type_traits/function_detection`](../../../../example/type_traits/function_detection/type_traits_function_detection_example.cpp)

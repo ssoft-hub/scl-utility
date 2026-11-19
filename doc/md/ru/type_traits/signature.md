@@ -299,4 +299,5 @@ static_assert(!accepted_by_on_port<decltype(narrow)>);
 ---
 
 Назад: [Выбор перегрузки функции или метода по типам параметров](overload_cast.md) |
+Далее: [Вычисление выражения при компиляции](constant_evaluated.md) |
 [К группе](index.md) | [К главной странице](../Main.md)
