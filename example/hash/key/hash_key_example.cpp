@@ -1,12 +1,12 @@
 /**
  * @example hash_key_example.cpp
- * @brief Building scl::hash::key values, dispatching on them in a switch statement, keeping them in
- *        a standard container and computing them with a hasher of the caller's own.
+ * @brief Building scl::hash::key values, comparing them, dispatching on them in a switch statement,
+ *        keeping them in a standard container and computing them with a hasher of the caller's own.
  *
  * A key holds the hash value of the bytes it was built from, whatever type spells them. It converts
  * to its integer value implicitly, so a key stands as the condition of a switch statement, and
- * a key built at compile time stands as a case label. The specialisation std::hash for keys
- * returns the value a key holds.
+ * a key built at compile time stands as a case label. A key compares neither with a key of another
+ * hasher nor with an integer. The specialisation std::hash for keys returns the value a key holds.
  */
 
 #include <scl/utility/hash/fnv1a.h>
@@ -29,6 +29,23 @@ static_assert(scl::hash::key<>{held} == by_default);
 static_assert(scl::hash::key{"start"sv} == by_default);
 static_assert(by_fnv1a.value == scl::hash::fnv1a("start"sv));
 //! [construct]
+
+//! [refused]
+template <typename Left, typename Right>
+concept equality_with = requires(Left const & left, Right const & right) { left == right; };
+
+template <typename Left, typename Right>
+concept ordering_with = requires(Left const & left, Right const & right) { left < right; };
+
+using fnv1a_key = scl::hash::key<scl::hash::fnv1a_hasher>;
+
+static_assert(!equality_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!ordering_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!equality_with<scl::hash::key<>, std::uint64_t>);
+static_assert(!ordering_with<scl::hash::key<>, std::uint64_t>);
+static_assert(equality_with<fnv1a_key, fnv1a_key>);
+static_assert(ordering_with<fnv1a_key, fnv1a_key>);
+//! [refused]
 
 //! [switch]
 static int code_of(std::string_view const command)

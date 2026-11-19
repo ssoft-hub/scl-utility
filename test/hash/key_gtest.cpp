@@ -8,8 +8,10 @@
 #include <scl/utility/hash/siphash.h>
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -74,6 +76,66 @@ namespace
         constexpr result_type operator()(::std::string_view const text) const noexcept
         {
             return text.size();
+        }
+    };
+
+    /**
+     * Satisfied when any of `==`, `!=`, `<`, `<=`, `>`, `>=` and `<=>` takes @p Left and @p Right.
+     */
+    template <typename Left, typename Right>
+    concept compares_with = requires(Left const & left, Right const & right) { left == right; } ||
+        requires(Left const & left, Right const & right) { left != right; } ||
+        requires(Left const & left, Right const & right) { left < right; } ||
+        requires(Left const & left, Right const & right) { left <= right; } ||
+        requires(Left const & left, Right const & right) { left > right; } ||
+        requires(Left const & left, Right const & right) { left >= right; } ||
+        requires(Left const & left, Right const & right) { left <=> right; };
+
+    /**
+     * An unscoped enumeration, whose enumerator converts to an integer.
+     */
+    enum compared_colour
+    {
+        compared_red
+    };
+
+    /**
+     * Satisfied when `==` takes @p Left and @p Right.
+     */
+    template <typename Left, typename Right>
+    concept equality_with = requires(Left const & left, Right const & right) { left == right; };
+
+    /**
+     * A class derived from the default key.
+     */
+    struct derived_key : ::scl::hash::key<>
+    {
+        constexpr explicit derived_key(::std::string_view const text)
+            : ::scl::hash::key<>{text}
+        {}
+    };
+
+    /**
+     * A class that converts to an integer.
+     */
+    struct converts_to_integer
+    {
+        [[nodiscard]]
+        constexpr operator ::std::uint64_t() const noexcept
+        {
+            return 1;
+        }
+    };
+
+    /**
+     * A class that converts to the default key.
+     */
+    struct converts_to_key
+    {
+        [[nodiscard]]
+        constexpr operator ::scl::hash::key<>() const noexcept
+        {
+            return ::scl::hash::key<>{::std::string_view{"a"}};
         }
     };
 
@@ -179,6 +241,39 @@ TEST(KeyDefaultTest, EqualityForSameInput) { STATIC_EXPECT_EQ(key<>{"same"sv}, k
 TEST(KeyDefaultTest, InequalityForDifferentInputs)
 {
     STATIC_EXPECT_NE(key<>{"alpha"sv}, key<>{"beta"sv});
+}
+
+/**
+ * @test A key compares neither with a key of another hasher nor with a value that converts to
+ *       the hash value type and not to the key, an integer, a floating-point number, an enumerator
+ *       of an unscoped enumeration and an object that converts to an integer, in either order of
+ *       the operands. A key, an object of a derived class, an object that converts to the key and
+ *       `std::optional` of the key compare with it.
+ */
+TEST(KeyDefaultTest, RefusesAComparisonThroughTheHashValue)
+{
+    STATIC_EXPECT_FALSE((compares_with<key<fnv1a_hasher>, key<djb2_hasher>>));
+    STATIC_EXPECT_FALSE((compares_with<key<djb2_hasher>, key<fnv1a_hasher>>));
+    STATIC_EXPECT_FALSE((compares_with<key<fnv1a_hasher>, key<jenkins_one_at_a_time_hasher>>));
+    STATIC_EXPECT_FALSE((compares_with<key<fnv1a_hasher>, ::std::uint64_t>));
+    STATIC_EXPECT_FALSE((compares_with<::std::uint64_t, key<fnv1a_hasher>>));
+    STATIC_EXPECT_FALSE((compares_with<key<>, int>));
+    STATIC_EXPECT_FALSE((compares_with<int, key<>>));
+    STATIC_EXPECT_FALSE((compares_with<key<jenkins_one_at_a_time_hasher>, ::std::uint32_t>));
+    STATIC_EXPECT_FALSE((compares_with<key<>, double>));
+    STATIC_EXPECT_FALSE((compares_with<key<>, compared_colour>));
+    STATIC_EXPECT_FALSE((compares_with<key<>, converts_to_integer>));
+    STATIC_EXPECT_FALSE((compares_with<converts_to_integer, key<>>));
+    STATIC_EXPECT_TRUE((equality_with<key<>, key<>>));
+    STATIC_EXPECT_TRUE((equality_with<key<>, derived_key>));
+    STATIC_EXPECT_TRUE((equality_with<derived_key, key<>>));
+    STATIC_EXPECT_TRUE((equality_with<key<>, converts_to_key>));
+    STATIC_EXPECT_TRUE(key<>{"a"sv} == derived_key{"a"sv});
+    STATIC_EXPECT_TRUE(key<>{"a"sv} == converts_to_key{});
+    STATIC_EXPECT_TRUE((equality_with<key<>, ::std::optional<key<>>>));
+    STATIC_EXPECT_TRUE((equality_with<::std::optional<key<>>, key<>>));
+    STATIC_EXPECT_TRUE(key<>{"a"sv} == ::std::optional<key<>>{key<>{"a"sv}});
+    STATIC_EXPECT_EQ(key<fnv1a_hasher>{"a"sv}.value, fnv1a("a"sv));
 }
 
 /**

@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - [hash] Broke `fnv1a<T>(lvalue)` and a hash of a bounded array or of elements wider than a byte
 - [hash] Made `noexcept` of every hash function, hasher and `key` follow the range it reads
 - [hash] Broke `jenkins_ota`, now `jenkins_one_at_a_time`, and a hasher with no `const` call on text
+- [hash] Broke a comparison of `key` with another hasher's key, a number or an unscoped enumerator
 - [meta] Broke `type_short_name<T>()` for a pointer, an array, a function or a member pointer
 - [preprocessor] Broke a `SCL_FORWARD` defined before its header: the header no longer yields to it
 - [type_traits] Broke `detected_t` of an ill-formed operation, now `scl::nonesuch`

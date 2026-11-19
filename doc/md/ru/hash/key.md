@@ -43,6 +43,18 @@ namespace scl::hash
 
     template <concepts::hashable_range Range>
     key(Range &&) -> key<>;
+
+    template <typename Hasher, typename Other>
+    constexpr bool operator==(key<Hasher> const &, Other const &)
+        requires(!std::convertible_to<Other const &, key<Hasher> const &>)
+            && (std::convertible_to<Other const &, typename key<Hasher>::value_type>)
+    = delete;
+
+    template <typename Hasher, typename Other>
+    constexpr std::strong_ordering operator<=>(key<Hasher> const &, Other const &)
+        requires(!std::convertible_to<Other const &, key<Hasher> const &>)
+            && (std::convertible_to<Other const &, typename key<Hasher>::value_type>)
+    = delete;
 }
 
 template <typename Hasher>
@@ -88,9 +100,41 @@ static_assert(by_fnv1a.value == scl::hash::fnv1a("start"sv));
 
 ## Сравнение и преобразование
 
-Оператор `<=>` объявлен по умолчанию, поэтому два ключа одного типа сравниваются по значениям
-операторами `==`, `!=`, `<`, `<=`, `>` и `>=`. Оператор преобразования в `value_type` неявный
-и возвращает `value`.
+Оператор `<=>` задан по умолчанию (`= default`), поэтому два ключа одного типа сравниваются по
+хеш-значениям операторами `==`, `!=`, `<`, `<=`, `>` и `>=`.
+
+Хеш-значение имеет смысл только рядом со значениями того же функционального объекта. В ключе другого
+функционального объекта хранится значение другого функционального объекта, а у целого числа
+функционального объекта нет вовсе, поэтому сравнение с ними не имело бы смысла, и ключ не
+сравнивается ни с ключом другого функционального объекта, ни со значением, которое преобразуется в
+тип хеш-значения, но не в ключ, например с целым числом, числом с плавающей точкой или
+перечислителем перечисления без области видимости. Операторы `==` и `<=>` для такого операнда
+удалены, поэтому такое сравнение не компилируется. Объект производного класса и объект, который
+преобразуется в ключ, сравниваются с ключом как ключи. Операнд, который не преобразуется в тип
+хеш-значения, например объект типа `std::optional<key<>>`, сравнивается собственными операторами.
+Сравнение, объявленное вызывающим кодом именно для типа ключа, тоже действует.
+
+<!-- snippet: example/hash/key/hash_key_example.cpp refused -->
+```cpp
+template <typename Left, typename Right>
+concept equality_with = requires(Left const & left, Right const & right) { left == right; };
+
+template <typename Left, typename Right>
+concept ordering_with = requires(Left const & left, Right const & right) { left < right; };
+
+using fnv1a_key = scl::hash::key<scl::hash::fnv1a_hasher>;
+
+static_assert(!equality_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!ordering_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!equality_with<scl::hash::key<>, std::uint64_t>);
+static_assert(!ordering_with<scl::hash::key<>, std::uint64_t>);
+static_assert(equality_with<fnv1a_key, fnv1a_key>);
+static_assert(ordering_with<fnv1a_key, fnv1a_key>);
+```
+
+Оператор преобразования в тип `value_type` неявный и возвращает член данных `value`. Хеш-значения
+двух ключей сравниваются как целые числа через их члены данных `value`, например
+`left.value == right.value`.
 
 ## Оператор switch
 

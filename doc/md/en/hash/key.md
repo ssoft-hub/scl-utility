@@ -43,6 +43,18 @@ namespace scl::hash
 
     template <concepts::hashable_range Range>
     key(Range &&) -> key<>;
+
+    template <typename Hasher, typename Other>
+    constexpr bool operator==(key<Hasher> const &, Other const &)
+        requires(!std::convertible_to<Other const &, key<Hasher> const &>)
+            && (std::convertible_to<Other const &, typename key<Hasher>::value_type>)
+    = delete;
+
+    template <typename Hasher, typename Other>
+    constexpr std::strong_ordering operator<=>(key<Hasher> const &, Other const &)
+        requires(!std::convertible_to<Other const &, key<Hasher> const &>)
+            && (std::convertible_to<Other const &, typename key<Hasher>::value_type>)
+    = delete;
 }
 
 template <typename Hasher>
@@ -88,8 +100,41 @@ The type of the hash value `value_type` depends on the function object:
 
 ## Comparison and conversion
 
-The operator `<=>` is defaulted, so two keys of one type compare by their values with `==`, `!=`,
-`<`, `<=`, `>` and `>=`. The conversion operator to `value_type` is implicit and returns `value`.
+The operator `<=>` is defaulted, so two keys of one type compare by their hash values with the
+operators `==`, `!=`, `<`, `<=`, `>` and `>=`.
+
+A hash value has a meaning only beside the values of the same function object. A key of another
+function object holds a value of another function object, and an integer has no function object at
+all, so a comparison with either would mean nothing, and a key compares neither with a key of
+another function object nor with a value that converts to the type of the hash value and not to the
+key, such as an integer, a floating-point number or an enumerator of an unscoped enumeration. The
+operators `==` and `<=>` for such an operand are deleted, so such a comparison does not compile. An
+object of a derived class and an object that converts to the key compare with the key as keys. An
+operand that does not convert to the type of the hash value, such as an object of the type
+`std::optional<key<>>`, compares by its own operators. A comparison the caller declared for the key
+type itself applies as well.
+
+<!-- snippet: example/hash/key/hash_key_example.cpp refused -->
+```cpp
+template <typename Left, typename Right>
+concept equality_with = requires(Left const & left, Right const & right) { left == right; };
+
+template <typename Left, typename Right>
+concept ordering_with = requires(Left const & left, Right const & right) { left < right; };
+
+using fnv1a_key = scl::hash::key<scl::hash::fnv1a_hasher>;
+
+static_assert(!equality_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!ordering_with<scl::hash::key<>, fnv1a_key>);
+static_assert(!equality_with<scl::hash::key<>, std::uint64_t>);
+static_assert(!ordering_with<scl::hash::key<>, std::uint64_t>);
+static_assert(equality_with<fnv1a_key, fnv1a_key>);
+static_assert(ordering_with<fnv1a_key, fnv1a_key>);
+```
+
+The conversion operator to the type `value_type` is implicit and returns the data member `value`.
+The hash values of two keys compare as integers through their data members `value`, for example
+`left.value == right.value`.
 
 ## The switch statement
 
