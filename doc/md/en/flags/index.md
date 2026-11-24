@@ -27,6 +27,11 @@ The class template is declared in the namespace `scl`.
 - [Set of enumeration values](flags.md) - holding, combining, querying and iterating a set of values
   of an enumeration
 
+### Benchmarks
+
+- [Flags Benchmarks](benchmark.md) - the cost of a call, the choice of the width of the integers
+  that hold the bits, and the size of the code
+
 ### Examples
 
 - [`example/flags/common`](../../../../example/flags/common/flags_common_example.cpp)

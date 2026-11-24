@@ -131,6 +131,9 @@ namespace scl
   | from 33 to 64 | 8 bytes, alignment 8 | 8 bytes, alignment 4 |
   | `N` above 64 | `8 * ((N + 63) / 64)` bytes, alignment 8 | `4 * ((N + 31) / 32)` bytes, alignment 4 |
 
+  The width of the integers that hold the bits was chosen from the measurements given on the page
+  [Flags Benchmarks](benchmark.md).
+
 ### Requirement on the enumeration
 
 - **Range of the enumerators.** The value of every enumerator of `Enum` must lie in the range from
@@ -472,4 +475,5 @@ static void print(permissions const & set)
 
 ---
 
-[Back to the group](index.md) | [Back to the main page](../Main.md)
+Next: [Flags Benchmarks](benchmark.md) | [Back to the group](index.md) |
+[Back to the main page](../Main.md)
