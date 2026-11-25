@@ -275,6 +275,7 @@ private:
 |---|---|---|
 | A change that breaks a consumer | must | the commit subject marked with `!` and a `CHANGELOG.md` entry naming what breaks |
 | A feature beyond C++20 that makes an implementation simpler or more efficient | should | an alternative implementation beside the C++20 one |
+| A parameter with a default value or an overload added to a function, with every call that compiled before still compiling and keeping its result | may | no `!`, because the address of a function and an explicitly named template argument that a call deduces are not part of the interface `doc/md/<language>/Main.md` states |
 | Choosing between the implementations | must | a feature test: a `__cpp_*` macro, `__has_include`, `__has_cpp_attribute`; never a compiler version |
 | A compiler extension | must | behind a probe of the extension: `__has_attribute`, `__has_builtin`, `__has_cpp_attribute`, `__has_include`; a test of the compiler only where no probe exists |
 
