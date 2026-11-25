@@ -89,7 +89,7 @@ namespace scl::hash
                         if (!(m_position == m_last))
                             m_remaining = ::scl::hash::detail::element_bits(element_type(*m_position));
                     }
-                    else
+                    else if constexpr (byte_range::element_width > 1)
                     {
                         m_remaining = static_cast<bits_type>(m_remaining >> 8U);
                     }
