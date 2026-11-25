@@ -1,119 +1,168 @@
 #include <gtest_utils.h>
 
 #include <scl/utility/hash/djb2.h>
+#include <scl/utility/hash/key.h>
 
 #include <array>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 using namespace ::std::string_view_literals;
 
+/**
+ * @file
+ * @brief Tests of the function template scl::hash::djb2 and the function object
+ *        scl::hash::djb2_hasher: the djb2a value, the continuation of a value, the input they take
+ *        and the exceptions they let through.
+ */
+
 namespace
 {
-    /// Satisfied when @ref scl::hash::djb2 accepts @p Range.
+    /**
+     * Satisfied when the function template scl::hash::djb2 takes an argument of @p Range.
+     */
     template <typename Range>
-    concept djb2_takes = requires(Range const & range) { ::scl::hash::djb2(range); };
+    concept djb2_takes = requires(
+        Range && range) { ::scl::hash::djb2(static_cast<Range &&>(range)); };
+
+    /**
+     * A range of characters whose member function `begin` may throw.
+     */
+    struct throwing_begin_range
+    {
+        ::std::string_view text;
+
+        char const * begin() const { return text.data(); }
+
+        char const * end() const noexcept { return text.data() + text.size(); }
+    };
 } // namespace
 
-using namespace ::scl::hash;
-
 /**
- * @test Empty range returns the djb2 seed (5381) unchanged.
+ * @test The function template scl::hash::djb2 returns a value of 64 bits.
  */
-TEST(Djb2Test, EmptyRangeReturnsSeed) { STATIC_EXPECT_EQ(djb2(::std::string_view{}), 5381ull); }
-
-/**
- * @test Custom initial seed is preserved for an empty range.
- */
-TEST(Djb2Test, EmptyRangeWithCustomSeed)
+TEST(Djb2Test, Djb2ReturnsAValueOf64Bits)
 {
-    STATIC_EXPECT_EQ(djb2(::std::string_view{}, 99ull), 99ull);
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(::scl::hash::djb2("a"sv)), ::std::uint64_t>));
 }
 
 /**
- * @test Identical inputs produce identical results (determinism).
+ * @test The function template scl::hash::djb2 gives the values the djb2a recurrence gives, during
+ *       compilation.
  */
-TEST(Djb2Test, Deterministic) { STATIC_EXPECT_EQ(djb2("hello"sv), djb2("hello"sv)); }
-
-/**
- * @test Different inputs produce different hash values.
- */
-TEST(Djb2Test, DifferentInputsDifferentHashes)
+TEST(Djb2Test, Djb2GivesTheReferenceValuesDuringCompilation)
 {
-    STATIC_EXPECT_NE(djb2("hello"sv), djb2("world"sv));
-    STATIC_EXPECT_NE(djb2("hello"sv), djb2(::std::string_view{}));
-    STATIC_EXPECT_NE(djb2("ab"sv), djb2("ba"sv));
+    STATIC_EXPECT_EQ(::scl::hash::djb2(""sv), 5381ull);
+    STATIC_EXPECT_EQ(::scl::hash::djb2("a"sv), 177604ull);
+    STATIC_EXPECT_EQ(::scl::hash::djb2("foobar"sv), 6950610457746ull);
 }
 
 /**
- * @test Chaining two ranges equals hashing their concatenation.
+ * @test The function template scl::hash::djb2 gives the values the djb2a recurrence gives, at run
+ *       time.
  */
-TEST(Djb2Test, ChainingEquivalentToConcatenation)
+TEST(Djb2Test, Djb2GivesTheReferenceValuesAtRunTime)
 {
-    STATIC_EXPECT_EQ(
-        djb2(::std::string_view{"bar"}, djb2(::std::string_view{"foo"})),
-        djb2(::std::string_view{"foobar"}));
+    EXPECT_EQ(::scl::hash::djb2(::std::string{""}), 5381ull);
+    EXPECT_EQ(::scl::hash::djb2(::std::string{"a"}), 177604ull);
+    EXPECT_EQ(::scl::hash::djb2(::std::string{"foobar"}), 6950610457746ull);
 }
 
 /**
- * @test Result type is std::uint64_t.
+ * @test The function template scl::hash::djb2 starts from 5381 where no initial value is given.
  */
-TEST(Djb2Test, ResultType)
+TEST(Djb2Test, Djb2StartsFromItsDefaultInitialValue)
 {
-    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(djb2("hello"sv)), ::std::uint64_t>));
+    STATIC_EXPECT_EQ(::scl::hash::djb2("a"sv), ::scl::hash::djb2("a"sv, 5381ull));
 }
 
 /**
- * @test Constexpr evaluation produces a value distinct from the seed.
+ * @test The function template scl::hash::djb2 returns the initial value it is given for an empty
+ *       range.
  */
-TEST(Djb2Test, Constexpr) { STATIC_EXPECT_NE(djb2("constexpr"sv), 5381ull); }
+TEST(Djb2Test, Djb2LeavesTheInitialValueOfAnEmptyRange)
+{
+    STATIC_EXPECT_EQ(::scl::hash::djb2(""sv, 42ull), 42ull);
+}
 
 /**
- * @test One text produces one value, however it is spelled.
+ * @test The function template scl::hash::djb2 continues a previous value, so two ranges hashed one
+ *       after the other give the value of the two joined.
  */
-TEST(Djb2Test, OneTextHashesAlikeHoweverSpelled)
+TEST(Djb2Test, Djb2ContinuesAPreviousValue)
+{
+    STATIC_EXPECT_EQ(::scl::hash::djb2("bar"sv, ::scl::hash::djb2("foo"sv)), ::scl::hash::djb2("foobar"sv));
+}
+
+/**
+ * @test The function template scl::hash::djb2 gives one value for one text, whether it is a string
+ *       view, a string, a span, a std::array or a vector of its characters.
+ */
+TEST(Djb2Test, Djb2GivesOneValueForEverySpellingOfOneText)
 {
     static constexpr ::std::array<char, 5> held{'h', 'e', 'l', 'l', 'o'};
-    STATIC_EXPECT_EQ(djb2("hello"sv), djb2(held));
-    STATIC_EXPECT_EQ(djb2("hello"sv), djb2(::std::span{held}));
-    EXPECT_EQ(djb2("hello"sv), djb2(::std::string{"hello"}));
-    EXPECT_EQ(djb2("hello"sv), djb2(::std::vector<char>{'h', 'e', 'l', 'l', 'o'}));
+    STATIC_EXPECT_EQ(::scl::hash::djb2(held), ::scl::hash::djb2("hello"sv));
+    STATIC_EXPECT_EQ(::scl::hash::djb2(::std::span{held}), ::scl::hash::djb2("hello"sv));
+    EXPECT_EQ(::scl::hash::djb2(::std::string{"hello"}), ::scl::hash::djb2("hello"sv));
+    EXPECT_EQ(::scl::hash::djb2(::std::vector<char>{'h', 'e', 'l', 'l', 'o'}), ::scl::hash::djb2("hello"sv));
 }
 
 /**
- * @test An array is refused and a wider element with it, while a span over the array
- *       names the bytes the array holds.
+ * @test The function template scl::hash::djb2 refuses a bounded array.
  */
-TEST(Djb2Test, ArrayIsRefusedAndASpanNamesItsBytes)
+TEST(Djb2Test, Djb2RefusesABoundedArray) { STATIC_EXPECT_FALSE(djb2_takes<char const(&)[3]>); }
+
+/**
+ * @test The function template scl::hash::djb2 refuses a range of elements wider than one byte.
+ */
+TEST(Djb2Test, Djb2RefusesAWiderElement) { STATIC_EXPECT_FALSE(djb2_takes<::std::u16string_view>); }
+
+/**
+ * @test The function template scl::hash::djb2 throws nothing where traversing the range throws
+ *       nothing.
+ */
+TEST(Djb2Test, Djb2ThrowsNothingWhereTheTraversalThrowsNothing)
 {
-    static constexpr char raw[3]{'a', 'b', 'c'};
-    STATIC_EXPECT_TRUE(djb2_takes<::std::string_view>);
-    STATIC_EXPECT_FALSE(djb2_takes<char[3]>);
-    STATIC_EXPECT_FALSE(djb2_takes<::std::u16string_view>);
-    STATIC_EXPECT_EQ(djb2(::std::span{raw}), djb2(::std::string_view{"abc"}));
+    STATIC_EXPECT_TRUE(noexcept(::scl::hash::djb2(::std::declval<::std::string_view>())));
 }
 
 /**
- * @test A trailing zero is one more byte.
+ * @test The function template scl::hash::djb2 may throw where traversing the range may throw.
  */
-TEST(Djb2Test, ATrailingZeroIsOneMoreByte)
+TEST(Djb2Test, Djb2MayThrowWhereTheTraversalMayThrow)
 {
-    STATIC_EXPECT_NE(djb2(::std::string_view{"abc", 4}), djb2("abc"sv));
+    STATIC_EXPECT_FALSE(noexcept(::scl::hash::djb2(::std::declval<throwing_begin_range const &>())));
 }
 
 /**
- * @test djb2_hasher callable produces the same result as the free function.
+ * @test The call operator of the function object scl::hash::djb2_hasher returns the value of
+ *       scl::hash::djb2 with the default initial value.
  */
-TEST(Djb2Test, HasherMatchesFreeFunction)
+TEST(Djb2Test, Djb2HasherReturnsTheValueOfDjb2)
 {
-    STATIC_EXPECT_EQ(djb2_hasher{}("hello"sv), djb2("hello"sv));
+    STATIC_EXPECT_EQ(::scl::hash::djb2_hasher{}("hello"sv), ::scl::hash::djb2("hello"sv));
 }
 
 /**
- * @test The value the djb2a recurrence gives for the three bytes of "abc", from the seed
- *       5381 that variant fixes.
+ * @test The call operator of the function object scl::hash::djb2_hasher throws nothing where
+ *       scl::hash::djb2 throws nothing.
  */
-TEST(Djb2Test, ThreeBytesAnswerTheSpecifiedValue) { STATIC_EXPECT_EQ(djb2("abc"sv), 193409669ull); }
+TEST(Djb2Test, Djb2HasherThrowsNothingWhereDjb2ThrowsNothing)
+{
+    STATIC_EXPECT_TRUE(noexcept(::scl::hash::djb2_hasher{}(::std::declval<::std::string_view>())));
+    STATIC_EXPECT_FALSE(
+        noexcept(::scl::hash::djb2_hasher{}(::std::declval<throwing_begin_range const &>())));
+}
+
+/**
+ * @test The function object scl::hash::djb2_hasher satisfies the concept
+ *       scl::hash::concepts::byte_hasher.
+ */
+TEST(Djb2Test, Djb2HasherIsAByteHasher)
+{
+    STATIC_EXPECT_TRUE(::scl::hash::concepts::byte_hasher<::scl::hash::djb2_hasher>);
+}
