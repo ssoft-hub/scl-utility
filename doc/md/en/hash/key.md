@@ -246,6 +246,22 @@ static_assert(scl::hash::concepts::byte_hasher<length_hasher>);
 static_assert(scl::hash::key<length_hasher>{"start"sv}.value == 5);
 ```
 
+## Default hasher
+
+The hash values of text computed by the default function object `siphash_hasher<>` are spread
+evenly. When any bit of the input is changed, about half of the bits of the value change, so the
+values of texts that differ in one character, such as numbered identifiers, differ in their low bits
+too. Under the functions `fnv1a`, `djb2` and `sdbm` fewer bits of the value change when one bit of
+the input is changed, and the low bits of the values of numbered identifiers are also spread
+unevenly under the functions `djb2` and `sdbm`. The function `jenkins_one_at_a_time` returns only 32
+bits, and besides, numbered identifiers have equal values with it far more often than that width
+explains.
+
+A call of the function `siphash` for a text of up to 8 bytes costs several times as much as a call
+of the functions `fnv1a`, `djb2` and `sdbm`. So where short text is hashed while the program runs
+and speed matters more than an even spread, another function object should be named, such as
+`key<fnv1a_hasher>`.
+
 ## Equal hash values
 
 Two different texts can have one hash value, and then their keys are equal. Control in a `switch`
