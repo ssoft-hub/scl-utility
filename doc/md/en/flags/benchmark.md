@@ -386,9 +386,9 @@ the fastest code from different forms of one algorithm, each compiler gets its o
   separately, with no set built of the values.
 - **The member function `size()`.** The way the set bits are counted depends on the compiler and
   the platform:
-  - where the macro `__POPCNT__` or `__AVX__` is defined, for example with the option `-mpopcnt`
-    or `/arch:AVX`, with Clang, and on ARM64, the bits of each integer are counted by the function
-    `std::popcount`;
+  - where the macro `__POPCNT__` is defined (for example, with the option `-mpopcnt`), with MSVC
+    where the macro `__AVX__` is defined, with Clang, and on ARM64, the bits of each integer are
+    counted by the function `std::popcount`;
   - with MSVC on x86 and x64 where the macro `__AVX__` is not defined, that is, without the option
     `/arch:AVX` or an option of a later instruction set, the presence of the instruction `popcnt` is
     checked once at the start of the program, rather than before counting each integer as
@@ -396,11 +396,11 @@ the fastest code from different forms of one algorithm, each compiler gets its o
     integers, the bits of all its integers are counted with no loop, and otherwise in a loop over
     four integers at a time, so the instructions `popcnt` write to different registers. Where
     the instruction is missing, a software count moved to a separate function is called;
-  - with the other compilers, for example with GCC where neither of the two macros is defined, and
-    on the Cortex-M4, the bits are counted in software, byte by byte, with no call to the function
-    `__popcountdi2` of the library libgcc. One pass sums the bytes of up to 31 integers, since each
-    byte then holds the count of its set bits, at most 8, and a sum of 31 such counts, at most
-    248, still fits in a byte.
+  - in the other configurations, for example with GCC on x86 where the macro `__POPCNT__` is not
+    defined, and on the Cortex-M4, the bits are counted in software, byte by byte, with no call to
+    the function `__popcountdi2` of the library libgcc. One pass sums the bytes of up to
+    31 integers, since each byte then holds the count of its set bits, at most 8, and a sum of
+    31 such counts, at most 248, still fits in a byte.
 - **The member function `clear()`.** Where the macro `_MSC_VER` is defined, that is, with MSVC and
   with Clang for the MSVC target, an empty array is assigned to the integers, and elsewhere
   the array is filled with zeros by the member function `fill`. MSVC turns the assignment into

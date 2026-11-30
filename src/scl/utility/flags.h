@@ -27,8 +27,9 @@
 #include <cstdlib>
 #endif
 
-#if defined(__POPCNT__) || defined(__AVX__) || defined(__clang__) || defined(__aarch64__) || \
-    defined(_M_ARM64) || defined(_M_ARM64EC)
+// With the MSVC library, std::popcount skips its processor check where __AVX__ is defined.
+#if defined(__POPCNT__) || (defined(_MSVC_STL_VERSION) && defined(__AVX__)) || \
+    defined(__clang__) || defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
 #define SCL_DETAIL_FLAGS_STD_POPCOUNT 1
 #define SCL_DETAIL_FLAGS_MSVC_POPCNT 0
 #elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
