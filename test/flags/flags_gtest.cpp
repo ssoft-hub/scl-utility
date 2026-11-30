@@ -295,6 +295,18 @@ TEST(FlagsEnum, AcceptsAnUnscopedEnumeration) { STATIC_EXPECT_TRUE(flags_over<pl
 
 TEST(FlagsEnum, RejectsAnIntegerType) { STATIC_EXPECT_FALSE(flags_over<int>); }
 
+TEST(FlagsEnum, RejectsAConstEnumeration) { STATIC_EXPECT_FALSE(flags_over<flag_number const>); }
+
+TEST(FlagsEnum, RejectsAVolatileEnumeration)
+{
+    STATIC_EXPECT_FALSE(flags_over<flag_number volatile>);
+}
+
+TEST(FlagsEnum, RejectsAConstVolatileEnumeration)
+{
+    STATIC_EXPECT_FALSE(flags_over<flag_number const volatile>);
+}
+
 TEST(FlagsCapacity, ReturnsThirtyTwoForTheDefaultWidth)
 {
     STATIC_EXPECT_EQ(flag_numbers::capacity(), 32u);

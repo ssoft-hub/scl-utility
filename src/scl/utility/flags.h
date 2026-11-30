@@ -215,6 +215,7 @@ namespace scl::detail
 namespace scl
 {
     template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
+        requires(::std::same_as<Enum, ::std::remove_cv_t<Enum>>)
     class flags
     {
     public:
@@ -794,6 +795,7 @@ namespace scl
     };
 
     template <::scl::concepts::enum_type Enum, ::std::size_t BitCount>
+        requires(::std::same_as<Enum, ::std::remove_cv_t<Enum>>)
     class flags<Enum, BitCount>::const_iterator
     {
     public:
@@ -927,8 +929,8 @@ namespace scl
  * @snippet flags/common/flags_common_example.cpp membership
  * @snippet flags/common/flags_common_example.cpp algebra
  *
- * @tparam Enum     Enumeration whose values the set holds; every enumerator must have a value from
- *                  `0` to `BitCount - 1`.
+ * @tparam Enum     Enumeration without the qualifiers `const` and `volatile` whose values the set
+ *                  holds; every enumerator must have a value from `0` to `BitCount - 1`.
  * @tparam BitCount Width of the set, the number of values it can hold, 32 by default; a set whose
  *                  width is within 62 of the greatest value of `std::size_t` does not compile.
  */

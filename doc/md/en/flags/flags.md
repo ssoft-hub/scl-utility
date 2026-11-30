@@ -15,6 +15,7 @@ compile time.
 namespace scl
 {
     template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
+        requires(::std::same_as<Enum, ::std::remove_cv_t<Enum>>)
     class flags
     {
     public:
@@ -105,9 +106,11 @@ namespace scl
 ### Template parameters
 
 - **Enumeration.** The parameter `Enum` is constrained by the concept
-  [`scl::concepts::enum_type`](../concepts/type_category.md), so it takes a scoped or an unscoped
-  enumeration. A set uses only the numeric values of the type `Enum`, so the behaviour of the set
-  does not depend on the kind of the enumeration.
+  [`scl::concepts::enum_type`](../concepts/type_category.md), so a scoped and an unscoped
+  enumeration are both accepted. The type `Enum` must carry neither `const` nor `volatile`, so
+  a program that names a type such as `scl::flags<permission const>` does not compile. A set uses
+  only the numeric values of the type `Enum`, so the behaviour of the set does not depend on
+  the kind of the enumeration.
 - **Width.** The parameter `BitCount` sets the width of the set, the greatest number of values it
   can hold. The width is 32 by default. For example, a set of the type `scl::flags<permission, 4>`
   can hold the values from `0` to `3`. For an enumeration without enumerators, the width may be 0.
