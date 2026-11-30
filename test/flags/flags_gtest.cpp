@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <ranges>
 #include <stdexcept>
 #include <tuple>
@@ -69,25 +70,29 @@ namespace
 
     using alias_flags = ::scl::flags<alias_flag, 4>;
 
-    // Ordinals on the byte boundaries: the last bit of a byte, the first of the next one, and
-    // a bit two bytes from the first.
+    // Positions on the boundaries of 32-bit and of 64-bit words, and the last bit of a set
+    // wider than two 64-bit words.
     enum class wide_flag
     {
         First = 0,
-        ByteEnd = 7,
-        ByteStart = 8,
-        Far = 23,
+        HalfEnd = 31,
+        HalfStart = 32,
+        WordEnd = 63,
+        WordStart = 64,
+        Far = 129,
     };
 
-    using wide_flags = ::scl::flags<wide_flag, 24>;
+    using wide_flags = ::scl::flags<wide_flag, 130>;
 
-    // The enumerators of a 12-bit set: the last bit of a byte, the first of the next one and
-    // the last bit of the width.
+    // A set of more than eight words, and more than the 31 words size() sums in one pass.
+    using long_flags = ::scl::flags<wide_flag, 2100>;
+
+    // The enumerators of a 12-bit set, which takes part of one word.
     enum class partial_flag
     {
         First = 0,
-        ByteEnd = 7,
-        ByteStart = 8,
+        Seven = 7,
+        Eight = 8,
         PartialEnd = 11,
     };
 
@@ -304,6 +309,36 @@ TEST(FlagsCapacity, ReturnsSizeType)
 
 TEST(FlagsCapacity, IsNoexcept) { STATIC_EXPECT_TRUE(noexcept(flag_numbers::capacity())); }
 
+namespace
+{
+    constexpr bool wide_size_type = ::std::numeric_limits<::std::size_t>::digits >= 64;
+
+    // No enumerator, so a set of any width meets the requirement on the enumeration.
+    enum class bare_flag : unsigned
+    {
+    };
+} // namespace
+
+TEST(FlagsLayout, TakesOneWordOfThirtyTwoBitsUpToThirtyTwoValues)
+{
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 1>), sizeof(::std::uint32_t));
+    STATIC_EXPECT_EQ(alignof(::scl::flags<bare_flag, 1>), alignof(::std::uint32_t));
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 32>), sizeof(::std::uint32_t));
+    STATIC_EXPECT_EQ(alignof(::scl::flags<bare_flag, 32>), alignof(::std::uint32_t));
+}
+
+TEST(FlagsLayout, TakesWordsOfTheWidthOfSizeTPastThirtyTwoValues)
+{
+    constexpr ::std::size_t word = wide_size_type ? sizeof(::std::uint64_t) : sizeof(::std::uint32_t);
+    constexpr ::std::size_t alignment = wide_size_type ? alignof(::std::uint64_t) : alignof(::std::uint32_t);
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 33>), wide_size_type ? word : 2 * word);
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 64>), wide_size_type ? word : 2 * word);
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 65>), wide_size_type ? 2 * word : 3 * word);
+    STATIC_EXPECT_EQ(sizeof(::scl::flags<bare_flag, 130>), wide_size_type ? 3 * word : 5 * word);
+    STATIC_EXPECT_EQ(alignof(::scl::flags<bare_flag, 33>), alignment);
+    STATIC_EXPECT_EQ(alignof(::scl::flags<bare_flag, 130>), alignment);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Requirement on the enumeration
 // ---------------------------------------------------------------------------------------------
@@ -466,9 +501,14 @@ TEST(FlagsValueOutOfRangeDeathTest, EveryMemberRejectsAValueEqualToTheWidth)
     expect_every_member_rejects(flag_pairs{flag_pair::One}, beyond_pair);
 }
 
-TEST(FlagsValueOutOfRangeDeathTest, EveryMemberRejectsAValueInTheLastByteBeyondTheWidth)
+TEST(FlagsValueOutOfRangeDeathTest, EveryMemberRejectsAValueInTheLastWordBeyondTheWidth)
 {
     expect_every_member_rejects(partial_flags{partial_flag::First}, static_cast<partial_flag>(13));
+}
+
+TEST(FlagsValueOutOfRangeDeathTest, EveryMemberOfASetOfSeveralWordsRejectsAValueEqualToTheWidth)
+{
+    expect_every_member_rejects(wide_flags{wide_flag::First}, static_cast<wide_flag>(130));
 }
 
 TEST(FlagsValueOutOfRangeDeathTest, EveryMemberRejectsANegativeValue)
@@ -523,6 +563,7 @@ TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberAcceptsAValueInRange)
 {
     expect_every_member_in_constant_evaluation<true, flag_pairs, flag_pair::Two>();
     expect_every_member_in_constant_evaluation<true, partial_flags, partial_flag::PartialEnd>();
+    expect_every_member_in_constant_evaluation<true, wide_flags, wide_flag::Far>();
     expect_every_member_in_constant_evaluation<true, signed_flags, signed_flag::One>();
     expect_every_member_in_constant_evaluation<true, big_flags, big_flag::Low>();
 #if defined(__SIZEOF_INT128__)
@@ -535,9 +576,14 @@ TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberRejectsAValueEqualToTh
     expect_every_member_in_constant_evaluation<false, flag_pairs, beyond_pair>();
 }
 
-TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberRejectsAValueInTheLastByteBeyondTheWidth)
+TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberRejectsAValueInTheLastWordBeyondTheWidth)
 {
     expect_every_member_in_constant_evaluation<false, partial_flags, static_cast<partial_flag>(13)>();
+}
+
+TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberOfASetOfSeveralWordsRejectsAValueEqualToTheWidth)
+{
+    expect_every_member_in_constant_evaluation<false, wide_flags, static_cast<wide_flag>(130)>();
 }
 
 TEST(FlagsValueOutOfRangeInConstantEvaluation, EveryMemberRejectsANegativeValue)
@@ -690,6 +736,42 @@ TEST(FlagsAllOfValues, ReturnsFalseWhenAValueIsNotHeld)
 
 TEST(FlagsAllOfValues, ReturnsTrueWithoutArguments) { STATIC_EXPECT_TRUE(flag_numbers{}.all_of()); }
 
+TEST(FlagsAllOfValues, ReturnsTrueWhenTheLastValueOfTheWidthIsHeld)
+{
+    constexpr auto low = static_cast<bare_flag>(0);
+    constexpr auto top32 = static_cast<bare_flag>(31);
+    constexpr auto top64 = static_cast<bare_flag>(63);
+
+    STATIC_EXPECT_TRUE((::scl::flags<bare_flag, 32>{low, top32}.all_of(low, top32)));
+    STATIC_EXPECT_TRUE((::scl::flags<bare_flag, 64>{low, top64}.all_of(low, top64)));
+}
+
+TEST(FlagsAllOfValues, ReturnsFalseWhenTheLastValueOfTheWidthIsMissing)
+{
+    constexpr auto low = static_cast<bare_flag>(0);
+    constexpr auto top32 = static_cast<bare_flag>(31);
+    constexpr auto top64 = static_cast<bare_flag>(63);
+
+    STATIC_EXPECT_FALSE((::scl::flags<bare_flag, 32>{low}.all_of(low, top32)));
+    STATIC_EXPECT_FALSE((::scl::flags<bare_flag, 64>{low}.all_of(low, top64)));
+}
+
+TEST(FlagsAllOfValues, ReturnsTrueForValuesInSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        wide_flags(wide_flag::First, wide_flag::Far).all_of(wide_flag::First, wide_flag::Far));
+}
+
+TEST(FlagsAllOfValues, ReturnsFalseForAValueMissingInALaterWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags{wide_flag::First}.all_of(wide_flag::First, wide_flag::Far));
+}
+
+TEST(FlagsAllOfValues, ReturnsFalseForAValueMissingInTheFirstWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags{wide_flag::Far}.all_of(wide_flag::First, wide_flag::Far));
+}
+
 TEST(FlagsAnyOfValues, ReturnsTrueWhenOneValueIsHeld)
 {
     STATIC_EXPECT_TRUE(flag_numbers{flag_number::One}.any_of(flag_number::Three, flag_number::One));
@@ -703,6 +785,41 @@ TEST(FlagsAnyOfValues, ReturnsFalseWhenNoValueIsHeld)
 TEST(FlagsAnyOfValues, ReturnsFalseWithoutArguments)
 {
     STATIC_EXPECT_FALSE(flag_numbers{flag_number::One}.any_of());
+}
+
+TEST(FlagsAnyOfValues, ReturnsTrueWhenTheLastValueOfTheWidthIsHeld)
+{
+    constexpr auto low = static_cast<bare_flag>(0);
+    constexpr auto top32 = static_cast<bare_flag>(31);
+    constexpr auto top64 = static_cast<bare_flag>(63);
+
+    STATIC_EXPECT_TRUE((::scl::flags<bare_flag, 32>{top32}.any_of(low, top32)));
+    STATIC_EXPECT_TRUE((::scl::flags<bare_flag, 64>{top64}.any_of(low, top64)));
+}
+
+TEST(FlagsAnyOfValues, ReturnsFalseWhenTheLastValueOfTheWidthIsMissing)
+{
+    constexpr auto low = static_cast<bare_flag>(0);
+    constexpr auto top32 = static_cast<bare_flag>(31);
+    constexpr auto top64 = static_cast<bare_flag>(63);
+
+    STATIC_EXPECT_FALSE((::scl::flags<bare_flag, 32>{low}.any_of(top32)));
+    STATIC_EXPECT_FALSE((::scl::flags<bare_flag, 64>{low}.any_of(top64)));
+}
+
+TEST(FlagsAnyOfValues, ReturnsTrueForAValueInALaterWord)
+{
+    STATIC_EXPECT_TRUE(wide_flags{wide_flag::Far}.any_of(wide_flag::First, wide_flag::Far));
+}
+
+TEST(FlagsAnyOfValues, ReturnsTrueForAValueInTheFirstWord)
+{
+    STATIC_EXPECT_TRUE(wide_flags{wide_flag::First}.any_of(wide_flag::First, wide_flag::Far));
+}
+
+TEST(FlagsAnyOfValues, ReturnsFalseForValuesNotHeldInSeveralWords)
+{
+    STATIC_EXPECT_FALSE(wide_flags{wide_flag::WordStart}.any_of(wide_flag::First, wide_flag::Far));
 }
 
 TEST(FlagsNoneOfValues, ReturnsTrueWhenNoValueIsHeld)
@@ -744,6 +861,23 @@ TEST(FlagsAllOfSet, ReturnsFalseWhenTheOtherSetHoldsMore)
         flag_numbers{flag_number::One}.all_of(flag_numbers(flag_number::One, flag_number::Three)));
 }
 
+TEST(FlagsAllOfSet, ReturnsFalseForAValueMissingInALaterWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags{wide_flag::First}.all_of(wide_flags(wide_flag::First, wide_flag::Far)));
+}
+
+TEST(FlagsAllOfSet, ReturnsTrueForASubsetSpanningSeveralWords)
+{
+    constexpr wide_flags held{wide_flag::First, wide_flag::WordStart, wide_flag::Far};
+
+    STATIC_EXPECT_TRUE(held.all_of(wide_flags(wide_flag::First, wide_flag::Far)));
+}
+
+TEST(FlagsAllOfSet, ReturnsFalseForAValueMissingInTheFirstWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags{wide_flag::Far}.all_of(wide_flags(wide_flag::First, wide_flag::Far)));
+}
+
 TEST(FlagsAllOfSet, IsNoexcept)
 {
     STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.all_of(flag_numbers{})));
@@ -758,6 +892,22 @@ TEST(FlagsAnyOfSet, ReturnsTrueForIntersectingSets)
 TEST(FlagsAnyOfSet, ReturnsFalseForDisjointSets)
 {
     STATIC_EXPECT_FALSE(flag_numbers{flag_number::One}.any_of(flag_numbers{flag_number::Three}));
+}
+
+TEST(FlagsAnyOfSet, ReturnsTrueForAnIntersectionInALaterWord)
+{
+    STATIC_EXPECT_TRUE(wide_flags(wide_flag::First, wide_flag::Far).any_of(wide_flags{wide_flag::Far}));
+}
+
+TEST(FlagsAnyOfSet, ReturnsFalseForSetsDisjointInEveryWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags(wide_flag::First, wide_flag::Far)
+            .any_of(wide_flags(wide_flag::HalfStart, wide_flag::WordStart)));
+}
+
+TEST(FlagsAnyOfSet, ReturnsTrueForAnIntersectionInTheFirstWord)
+{
+    STATIC_EXPECT_TRUE(wide_flags(wide_flag::First, wide_flag::Far).any_of(wide_flags{wide_flag::First}));
 }
 
 TEST(FlagsAnyOfSet, IsNoexcept)
@@ -776,6 +926,16 @@ TEST(FlagsNoneOfSet, ReturnsFalseForIntersectingSets)
             .none_of(flag_numbers(flag_number::Two, flag_number::Three)));
 }
 
+TEST(FlagsNoneOfSet, ReturnsFalseForAnIntersectionInALaterWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags(wide_flag::First, wide_flag::Far).none_of(wide_flags{wide_flag::Far}));
+}
+
+TEST(FlagsNoneOfSet, ReturnsFalseForAnIntersectionInTheFirstWord)
+{
+    STATIC_EXPECT_FALSE(wide_flags(wide_flag::First, wide_flag::Far).none_of(wide_flags{wide_flag::First}));
+}
+
 TEST(FlagsNoneOfSet, IsNoexcept)
 {
     STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.none_of(flag_numbers{})));
@@ -788,12 +948,29 @@ TEST(FlagsAny, ReturnsTrueForASetHoldingAValue)
 
 TEST(FlagsAny, ReturnsFalseForTheEmptySet) { STATIC_EXPECT_FALSE(flag_numbers{}.any()); }
 
-TEST(FlagsAny, ReturnsTrueForAValueBeyondTheFirstByte)
+TEST(FlagsAny, ReturnsTrueForAValueBeyondTheFirstWord)
 {
     STATIC_EXPECT_TRUE(wide_flags{wide_flag::Far}.any());
 }
 
 TEST(FlagsAny, IsNoexcept) { STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.any())); }
+
+TEST(FlagsAny, ReturnsTrueForTheLastValueOfALongSet)
+{
+    STATIC_EXPECT_TRUE(long_flags{static_cast<wide_flag>(2099)}.any());
+}
+
+TEST(FlagsAny, ReturnsTrueForTheFirstValueOfALongSet)
+{
+    STATIC_EXPECT_TRUE(long_flags{static_cast<wide_flag>(0)}.any());
+}
+
+TEST(FlagsAny, ReturnsFalseForAnEmptyLongSet) { STATIC_EXPECT_FALSE(long_flags{}.any()); }
+
+TEST(FlagsNone, ReturnsFalseForTheLastValueOfALongSet)
+{
+    STATIC_EXPECT_FALSE(long_flags{static_cast<wide_flag>(2099)}.none());
+}
 
 TEST(FlagsNone, ReturnsTrueForTheEmptySet) { STATIC_EXPECT_TRUE(flag_numbers{}.none()); }
 
@@ -843,19 +1020,25 @@ TEST(FlagsSize, CountsTheHeldValues)
     STATIC_EXPECT_EQ(flag_numbers(flag_number::One, flag_number::Three).size(), 2u);
 }
 
-TEST(FlagsSize, CountsTheValuesOfEveryByte)
+TEST(FlagsSize, CountsTheValuesOnEveryWordBoundary)
 {
-    constexpr wide_flags spread{wide_flag::First, wide_flag::ByteEnd, wide_flag::ByteStart, wide_flag::Far};
+    constexpr wide_flags spread{wide_flag::First, wide_flag::HalfEnd, wide_flag::HalfStart,
+        wide_flag::WordEnd, wide_flag::WordStart, wide_flag::Far};
 
-    STATIC_EXPECT_EQ(spread.size(), 4u);
+    STATIC_EXPECT_EQ(spread.size(), 6u);
 }
 
 TEST(FlagsSize, CountsEveryBitOfAFullSet)
 {
-    STATIC_EXPECT_EQ(every_ordinal_of<wide_flags>().size(), 24u);
+    STATIC_EXPECT_EQ(every_ordinal_of<wide_flags>().size(), 130u);
 }
 
-TEST(FlagsSize, CountsEveryBitOfAPartialLastByte)
+TEST(FlagsSize, CountsEveryBitOfALongSet)
+{
+    STATIC_EXPECT_EQ(every_ordinal_of<long_flags>().size(), 2100u);
+}
+
+TEST(FlagsSize, CountsEveryBitOfAPartialWord)
 {
     STATIC_EXPECT_EQ(every_ordinal_of<partial_flags>().size(), 12u);
 }
@@ -866,6 +1049,13 @@ TEST(FlagsSize, ReturnsSizeType)
 }
 
 TEST(FlagsSize, IsNoexcept) { STATIC_EXPECT_TRUE(noexcept(flag_numbers{}.size())); }
+
+TEST(FlagsWidthZero, HoldsNoValue)
+{
+    STATIC_EXPECT_FALSE((::scl::flags<bare_flag, 0>{}.any()));
+    STATIC_EXPECT_TRUE((::scl::flags<bare_flag, 0>{}.none()));
+    STATIC_EXPECT_EQ((::scl::flags<bare_flag, 0>{}.size()), 0u);
+}
 
 #ifndef SCL_HAS_FLAGS_ALL
 #error "SCL_HAS_FLAGS_ALL must always be defined, so that #if catches a misspelling"
@@ -964,6 +1154,20 @@ TEST(FlagsUnion, AddsAValue)
         flag_numbers(flag_number::One, flag_number::Three));
 }
 
+TEST(FlagsUnion, AddsAValueToASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::Far) | wide_flag::WordEnd) ==
+        wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::WordEnd, wide_flag::Far));
+}
+
+TEST(FlagsUnion, KeepsTheSetForAHeldValueOfASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::Far) | wide_flag::Far) ==
+        wide_flags(wide_flag::First, wide_flag::Far));
+}
+
 TEST(FlagsUnion, IsNoexceptForSets)
 {
     STATIC_EXPECT_TRUE(noexcept(flag_numbers{} | flag_numbers{}));
@@ -994,6 +1198,39 @@ TEST(FlagsIntersection, KeepsAHeldValue)
         flag_numbers{flag_number::One});
 }
 
+TEST(FlagsIntersection, IsEmptyForAValueNotHeld)
+{
+    STATIC_EXPECT_TRUE(
+        (flag_numbers(flag_number::One, flag_number::Two) & flag_number::Three) == flag_numbers{});
+}
+
+TEST(FlagsIntersection, IsEmptyForAValueNotHeldInASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::Far) & wide_flag::WordStart) == wide_flags{});
+}
+
+TEST(FlagsIntersection, KeepsAHeldValueOfASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::WordEnd, wide_flag::Far) &
+            wide_flag::WordEnd) == wide_flags{wide_flag::WordEnd});
+}
+
+TEST(FlagsIntersection, KeepsAHeldValueOfTheFirstWord)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::WordStart, wide_flag::Far) & wide_flag::First) ==
+        wide_flags{wide_flag::First});
+}
+
+TEST(FlagsIntersection, KeepsAHeldValueOfTheLastWord)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::WordStart, wide_flag::Far) & wide_flag::Far) ==
+        wide_flags{wide_flag::Far});
+}
+
 TEST(FlagsIntersection, IsNoexceptForSets)
 {
     STATIC_EXPECT_TRUE(noexcept(flag_numbers{} & flag_numbers{}));
@@ -1011,6 +1248,13 @@ TEST(FlagsSymmetricDifference, TogglesAValue)
     STATIC_EXPECT_TRUE(
         (flag_numbers(flag_number::One, flag_number::Two) ^ flag_number::One) ==
         flag_numbers{flag_number::Two});
+}
+
+TEST(FlagsSymmetricDifference, TogglesAValueOfASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::WordEnd) ^ wide_flag::WordEnd ^
+            wide_flag::Far) == wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::Far));
 }
 
 TEST(FlagsSymmetricDifference, IsNoexceptForSets)
@@ -1051,6 +1295,27 @@ TEST(FlagsDifference, RemovesAValue)
         flag_numbers{flag_number::One});
 }
 
+TEST(FlagsDifference, RemovesAValueFromASetOfSeveralWords)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::WordEnd, wide_flag::Far) -
+            wide_flag::WordEnd) == wide_flags(wide_flag::First, wide_flag::HalfStart, wide_flag::Far));
+}
+
+TEST(FlagsDifference, RemovesAValueOfAMiddleWord)
+{
+    STATIC_EXPECT_TRUE(
+        (wide_flags(wide_flag::First, wide_flag::WordStart, wide_flag::Far) - wide_flag::WordStart) ==
+        wide_flags(wide_flag::First, wide_flag::Far));
+}
+
+TEST(FlagsDifference, KeepsTheSetForAValueNotHeld)
+{
+    STATIC_EXPECT_TRUE(
+        (flag_numbers(flag_number::One, flag_number::Two) - flag_number::Three) ==
+        flag_numbers(flag_number::One, flag_number::Two));
+}
+
 TEST(FlagsDifference, OfAllTheNamedValuesGivesTheComplement)
 {
     constexpr flag_numbers every{flag_number::One, flag_number::Two, flag_number::Three};
@@ -1088,6 +1353,17 @@ TEST(FlagsCompoundUnion, AddsAValue)
     }();
 
     STATIC_EXPECT_TRUE(result == flag_numbers(flag_number::One, flag_number::Three));
+}
+
+TEST(FlagsCompoundUnion, AddsAValueInALaterWord)
+{
+    constexpr auto result = [] {
+        wide_flags held = wide_flags{wide_flag::First};
+        held |= wide_flag::Far;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == wide_flags(wide_flag::First, wide_flag::Far));
 }
 
 TEST(FlagsCompoundUnion, ReturnsTheLeftOperandForASet)
@@ -1137,6 +1413,28 @@ TEST(FlagsCompoundIntersection, KeepsAValue)
     STATIC_EXPECT_TRUE(result == flag_numbers{flag_number::Two});
 }
 
+TEST(FlagsCompoundIntersection, KeepsAValueInALaterWord)
+{
+    constexpr auto result = [] {
+        wide_flags held = wide_flags(wide_flag::First, wide_flag::Far);
+        held &= wide_flag::Far;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == wide_flags{wide_flag::Far});
+}
+
+TEST(FlagsCompoundIntersection, EmptiesTheSetForAValueNotHeld)
+{
+    constexpr auto result = [] {
+        flag_numbers held = flag_numbers(flag_number::One, flag_number::Two);
+        held &= flag_number::Three;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == flag_numbers{});
+}
+
 TEST(FlagsCompoundIntersection, ReturnsTheLeftOperandForASet)
 {
     constexpr bool same = [] {
@@ -1182,6 +1480,17 @@ TEST(FlagsCompoundSymmetricDifference, TogglesAValue)
     }();
 
     STATIC_EXPECT_TRUE(result == flag_numbers{flag_number::Two});
+}
+
+TEST(FlagsCompoundSymmetricDifference, TogglesAValueInALaterWord)
+{
+    constexpr auto result = [] {
+        wide_flags held = wide_flags(wide_flag::First, wide_flag::Far);
+        held ^= wide_flag::WordStart;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == wide_flags(wide_flag::First, wide_flag::WordStart, wide_flag::Far));
 }
 
 TEST(FlagsCompoundSymmetricDifference, ReturnsTheLeftOperandForASet)
@@ -1231,6 +1540,28 @@ TEST(FlagsCompoundDifference, RemovesAValue)
     STATIC_EXPECT_TRUE(result == flag_numbers{flag_number::Two});
 }
 
+TEST(FlagsCompoundDifference, RemovesAValueInALaterWord)
+{
+    constexpr auto result = [] {
+        wide_flags held = wide_flags(wide_flag::First, wide_flag::Far);
+        held -= wide_flag::Far;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == wide_flags{wide_flag::First});
+}
+
+TEST(FlagsCompoundDifference, KeepsTheSetForAValueNotHeld)
+{
+    constexpr auto result = [] {
+        flag_numbers held = flag_numbers(flag_number::One, flag_number::Two);
+        held -= flag_number::Three;
+        return held;
+    }();
+
+    STATIC_EXPECT_TRUE(result == flag_numbers(flag_number::One, flag_number::Two));
+}
+
 TEST(FlagsCompoundDifference, ReturnsTheLeftOperandForASet)
 {
     constexpr bool same = [] {
@@ -1267,10 +1598,10 @@ TEST(FlagsClear, RemovesEveryValue)
     STATIC_EXPECT_TRUE(cleared == flag_numbers{});
 }
 
-TEST(FlagsClear, RemovesTheValuesOfEveryByte)
+TEST(FlagsClear, RemovesTheValuesOfEveryWord)
 {
     constexpr auto cleared = [] {
-        wide_flags held{wide_flag::First, wide_flag::ByteStart, wide_flag::Far};
+        wide_flags held{wide_flag::First, wide_flag::WordStart, wide_flag::Far};
         held.clear();
         return held;
     }();
@@ -1368,47 +1699,66 @@ TEST(FlagsBeginEnd, EqualsEndForAWideEmptySet)
     EXPECT_EQ(empty.begin(), empty.end());
 }
 
-TEST(FlagsBeginEnd, CrossesTheByteBoundary)
+TEST(FlagsBeginEnd, CrossesTheWordBoundary)
 {
-    ::std::vector<wide_flag> const expected{wide_flag::ByteEnd, wide_flag::ByteStart};
+    ::std::vector<wide_flag> const expected{wide_flag::WordEnd, wide_flag::WordStart};
 
-    EXPECT_EQ(forward_values(wide_flags(wide_flag::ByteEnd, wide_flag::ByteStart)), expected);
+    EXPECT_EQ(forward_values(wide_flags(wide_flag::WordEnd, wide_flag::WordStart)), expected);
 }
 
-TEST(FlagsBeginEnd, SkipsBytesWithoutValues)
+TEST(FlagsBeginEnd, CrossesTheHalfWordBoundary)
+{
+    ::std::vector<wide_flag> const expected{wide_flag::HalfEnd, wide_flag::HalfStart};
+
+    EXPECT_EQ(forward_values(wide_flags(wide_flag::HalfEnd, wide_flag::HalfStart)), expected);
+}
+
+TEST(FlagsBeginEnd, YieldsEveryValueOfAWideSet)
+{
+    ::std::vector<wide_flag> const expected{wide_flag::First, wide_flag::HalfEnd,
+        wide_flag::HalfStart, wide_flag::WordEnd, wide_flag::WordStart, wide_flag::Far};
+
+    EXPECT_EQ(
+        forward_values(wide_flags(
+            wide_flag::Far, wide_flag::WordStart, wide_flag::WordEnd, wide_flag::HalfStart,
+            wide_flag::HalfEnd, wide_flag::First)),
+        expected);
+}
+
+TEST(FlagsBeginEnd, SkipsWordsWithoutValues)
 {
     ::std::vector<wide_flag> const expected{wide_flag::First, wide_flag::Far};
 
     EXPECT_EQ(forward_values(wide_flags(wide_flag::First, wide_flag::Far)), expected);
 }
 
-TEST(FlagsBeginEnd, StopsAtTheWidthOfAPartialLastByte)
+TEST(FlagsBeginEnd, StopsAtTheWidthOfAPartialWord)
 {
     constexpr partial_flags full = every_ordinal_of<partial_flags>();
 
     EXPECT_EQ(*::std::prev(full.end()), partial_flag::PartialEnd);
 }
 
-TEST(FlagsBeginEnd, ReachesASingleValueAtTheEndOfAByte)
+TEST(FlagsBeginEnd, ReachesASingleValueAtTheEndOfAWord)
 {
-    wide_flags const held{wide_flag::ByteEnd};
+    wide_flags const held{wide_flag::WordEnd};
 
-    EXPECT_EQ(*held.begin(), wide_flag::ByteEnd);
+    EXPECT_EQ(*held.begin(), wide_flag::WordEnd);
     EXPECT_EQ(::std::next(held.begin()), held.end());
 }
 
-TEST(FlagsBeginEnd, ReachesASingleValueAtTheStartOfAByte)
+TEST(FlagsBeginEnd, ReachesASingleValueAtTheStartOfAWord)
 {
-    wide_flags const held{wide_flag::ByteStart};
+    wide_flags const held{wide_flag::WordStart};
 
-    EXPECT_EQ(*held.begin(), wide_flag::ByteStart);
+    EXPECT_EQ(*held.begin(), wide_flag::WordStart);
     EXPECT_EQ(::std::next(held.begin()), held.end());
 }
 
 TEST(FlagsBeginEnd, RunsInConstantEvaluation)
 {
     constexpr auto walk = [] {
-        constexpr wide_flags held{wide_flag::ByteEnd, wide_flag::ByteStart, wide_flag::Far};
+        constexpr wide_flags held{wide_flag::WordEnd, wide_flag::WordStart, wide_flag::Far};
         ::std::array<wide_flag, 3> seen{};
         ::std::size_t index = 0;
         for (wide_flag const value : held)
@@ -1416,7 +1766,7 @@ TEST(FlagsBeginEnd, RunsInConstantEvaluation)
         return seen;
     };
 
-    constexpr ::std::array expected{wide_flag::ByteEnd, wide_flag::ByteStart, wide_flag::Far};
+    constexpr ::std::array expected{wide_flag::WordEnd, wide_flag::WordStart, wide_flag::Far};
     STATIC_EXPECT_TRUE(walk() == expected);
 }
 
@@ -1460,34 +1810,71 @@ TEST(FlagsRbeginRend, EqualsRendForTheEmptySet)
     EXPECT_EQ(empty.rbegin(), empty.rend());
 }
 
-TEST(FlagsRbeginRend, CrossesTheByteBoundary)
+TEST(FlagsRbeginRend, CrossesTheWordBoundary)
 {
-    ::std::vector<wide_flag> const expected{wide_flag::ByteStart, wide_flag::ByteEnd};
+    ::std::vector<wide_flag> const expected{wide_flag::WordStart, wide_flag::WordEnd};
 
-    EXPECT_EQ(reverse_values(wide_flags(wide_flag::ByteEnd, wide_flag::ByteStart)), expected);
+    EXPECT_EQ(reverse_values(wide_flags(wide_flag::WordEnd, wide_flag::WordStart)), expected);
 }
 
-TEST(FlagsRbeginRend, ReachesASingleValueAtTheEndOfAByte)
+TEST(FlagsRbeginRend, CrossesTheHalfWordBoundary)
 {
-    wide_flags const held{wide_flag::ByteEnd};
+    ::std::vector<wide_flag> const expected{wide_flag::HalfStart, wide_flag::HalfEnd};
 
-    EXPECT_EQ(*held.rbegin(), wide_flag::ByteEnd);
+    EXPECT_EQ(reverse_values(wide_flags(wide_flag::HalfEnd, wide_flag::HalfStart)), expected);
+}
+
+TEST(FlagsRbeginRend, SkipsWordsWithoutValues)
+{
+    ::std::vector<wide_flag> const expected{wide_flag::Far, wide_flag::First};
+
+    EXPECT_EQ(reverse_values(wide_flags(wide_flag::First, wide_flag::Far)), expected);
+}
+
+TEST(FlagsRbeginRend, YieldsEveryValueOfAWideSet)
+{
+    ::std::vector<wide_flag> const expected{wide_flag::Far, wide_flag::WordStart,
+        wide_flag::WordEnd, wide_flag::HalfStart, wide_flag::HalfEnd, wide_flag::First};
+
+    EXPECT_EQ(
+        reverse_values(wide_flags(
+            wide_flag::First, wide_flag::HalfEnd, wide_flag::HalfStart, wide_flag::WordEnd,
+            wide_flag::WordStart, wide_flag::Far)),
+        expected);
+}
+
+TEST(FlagsRbeginRend, ReachesASingleValueAtTheEndOfAWord)
+{
+    wide_flags const held{wide_flag::WordEnd};
+
+    EXPECT_EQ(*held.rbegin(), wide_flag::WordEnd);
     EXPECT_EQ(::std::next(held.rbegin()), held.rend());
 }
 
-TEST(FlagsRbeginRend, ReachesASingleValueAtTheStartOfAByte)
+TEST(FlagsRbeginRend, ReachesASingleValueAtTheStartOfAWord)
 {
-    wide_flags const held{wide_flag::ByteStart};
+    wide_flags const held{wide_flag::WordStart};
 
-    EXPECT_EQ(*held.rbegin(), wide_flag::ByteStart);
+    EXPECT_EQ(*held.rbegin(), wide_flag::WordStart);
     EXPECT_EQ(::std::next(held.rbegin()), held.rend());
+}
+
+TEST(FlagsRbeginRend, ReachesTheLastValueOfTheWidth)
+{
+    constexpr auto low = static_cast<bare_flag>(0);
+    constexpr auto top = static_cast<bare_flag>(31);
+    constexpr ::scl::flags<bare_flag, 32> held{low, top};
+    ::std::vector<bare_flag> const expected{top, low};
+
+    STATIC_EXPECT_TRUE(*held.rbegin() == top);
+    EXPECT_EQ(reverse_values(held), expected);
 }
 
 TEST(FlagsRbeginRend, RunsInConstantEvaluation)
 {
     constexpr auto walk_back = [] {
-        constexpr partial_flags held{partial_flag::First, partial_flag::ByteEnd,
-            partial_flag::ByteStart, partial_flag::PartialEnd};
+        constexpr partial_flags held{partial_flag::First, partial_flag::Seven, partial_flag::Eight,
+            partial_flag::PartialEnd};
         ::std::array<partial_flag, 4> seen{};
         ::std::size_t index = 0;
         for (auto it = held.rbegin(); it != held.rend(); ++it)
@@ -1495,8 +1882,8 @@ TEST(FlagsRbeginRend, RunsInConstantEvaluation)
         return seen;
     };
 
-    constexpr ::std::array expected{partial_flag::PartialEnd, partial_flag::ByteStart,
-        partial_flag::ByteEnd, partial_flag::First};
+    constexpr ::std::array expected{
+        partial_flag::PartialEnd, partial_flag::Eight, partial_flag::Seven, partial_flag::First};
     STATIC_EXPECT_TRUE(walk_back() == expected);
 }
 
