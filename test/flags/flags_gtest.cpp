@@ -1997,6 +1997,15 @@ TEST(FlagsConstIterator, PostIncrementReturnsThePreviousPosition)
     EXPECT_EQ(*it, flag_number::Three);
 }
 
+TEST(FlagsConstIterator, PostIncrementResultMayBeDiscarded)
+{
+    flag_numbers const held{flag_number::One, flag_number::Three};
+    auto it = held.begin();
+
+    it++;
+    EXPECT_EQ(*it, flag_number::Three);
+}
+
 TEST(FlagsConstIterator, PreDecrementMovesToThePreviousValue)
 {
     flag_numbers const held{flag_number::One, flag_number::Three};
@@ -2011,6 +2020,15 @@ TEST(FlagsConstIterator, PostDecrementReturnsThePreviousPosition)
     auto it = ::std::next(held.begin());
 
     EXPECT_EQ(*it--, flag_number::Three);
+    EXPECT_EQ(*it, flag_number::One);
+}
+
+TEST(FlagsConstIterator, PostDecrementResultMayBeDiscarded)
+{
+    flag_numbers const held{flag_number::One, flag_number::Three};
+    auto it = ::std::next(held.begin());
+
+    it--;
     EXPECT_EQ(*it, flag_number::One);
 }
 

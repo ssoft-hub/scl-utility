@@ -825,7 +825,6 @@ namespace scl
             return *this;
         }
 
-        [[nodiscard]]
         constexpr const_iterator operator++(int) noexcept
         {
             auto copy = *this;
@@ -839,7 +838,6 @@ namespace scl
             return *this;
         }
 
-        [[nodiscard]]
         constexpr const_iterator operator--(int) noexcept
         {
             auto copy = *this;
