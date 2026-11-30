@@ -107,8 +107,8 @@ included, and a value of an enumeration type as `Type::N`.
 
 ### Flags - set of enumeration values
 
-The group contains a class template whose object holds a set of values of an enumeration in place
-of a bit mask of an integer type.
+The group contains types whose objects hold sets of values of an enumeration in place of bit masks
+of an integer type.
 
 [To the group](flags/index.md)
 

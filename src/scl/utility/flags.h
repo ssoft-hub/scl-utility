@@ -756,7 +756,7 @@ namespace scl
             return (m_words[position / word_bits] & (word_type{1} << (position % word_bits))) != 0;
         }
 
-        // No bit above BitCount is ever set, so a scan over whole words reports no position
+        // No bit at BitCount or above is ever set, so a scan over whole words reports no position
         // outside the set.
         [[nodiscard]]
         constexpr ::std::size_t next_set(::std::size_t from) const noexcept
@@ -877,26 +877,29 @@ namespace scl
  * combined and iterated both at run time and in constant evaluation.
  *
  * The value of an enumerator is in range when it is not negative and is less than `BitCount`,
- * and the contract requires every enumerator of `Enum` to have a value in range. With a compiler
- * and a standard library that support the static reflection of C++26, the requirement is checked
- * where the class template is first instantiated with that enumeration and that width, and
- * the message of the error gives the cause: a negative value, the width the enumerators need, or
- * a value that no set can be wide enough to hold. Only the enumerators declared before that point
- * are checked, so the enumerators of an enumeration declared there as `enum class E : int;` and
- * defined later are not checked. The requirement is not checked without static reflection.
+ * and the contract requires every enumerator of `Enum` to have a value in range. Where the compiler
+ * and the standard library support the static reflection of C++26 and the compiler supports
+ * the message of `static_assert` computed in constant evaluation, the requirement is checked where
+ * the class template is first instantiated with that enumeration and that width, and the message
+ * of the error gives the cause: a negative value, the width the enumerators need, or a value that
+ * no set can be wide enough to hold. Only the enumerators declared before that point are checked,
+ * so the enumerators of an enumeration declared there as `enum class E : int;` and defined later
+ * are not checked. Unless both features are supported, the requirement is not checked.
  * The check adds no data member and no step at run time, so the layout of the set is the same with
  * and without it. A value without an enumerator, such as the result of a cast, is accepted when it
  * is in range.
  *
- * Every member function and every operator that receives a value out of range rejects it instead
- * of answering as if the set did not hold it, and the member functions `all_of`, `any_of` and
- * `none_of` check every given value, even where an earlier value already decides the answer.
- * A call that receives a value out of range does not compile in constant evaluation. It throws
- * `std::out_of_range` at run time, and it ends the program through `std::abort()` where
- * @ref SCL_HAS_EXCEPTIONS is `0`. The exceptions the members below list describe the build with
- * exceptions. A `constexpr` set of all the values, such as the one the example below declares,
- * makes the build fail as soon as an enumerator beyond the width is added to it, with a compiler
- * without static reflection as well.
+ * Every member function and every operator that receives a value out of range rejects it instead of
+ * answering as if the set did not hold it, and the member functions `all_of`, `any_of` and
+ * `none_of` check every given value, even where an earlier value already decides the answer. In
+ * constant evaluation, a call that receives a value out of range is not a constant expression, so
+ * a program that makes such a call where a constant expression is required, for example in the
+ * initializer of a `constexpr` variable, does not compile.
+ * At run time the call throws `std::out_of_range`, and it ends the program through `std::abort()`
+ * where @ref SCL_HAS_EXCEPTIONS is `0`. The exceptions the members below list describe the build
+ * with exceptions. A `constexpr` set of all the values, such as the one the example below declares,
+ * makes the build fail as soon as an enumerator beyond the width is added to it, even where
+ * the requirement is not checked.
  *
  * A set is written `scl::flags<Enum>{A, B}` for a scoped and for an unscoped enumeration alike.
  * `Enum` cannot be deduced from the arguments, so the type has to be spelled out. The expression
@@ -910,10 +913,10 @@ namespace scl
  * operands holds. The static member function `all()` returns the set of the values of every
  * enumerator of `Enum`, and the operator `~` returns the complement of a set within it. Both are
  * declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`, since the enumerators cannot be
- * listed without static reflection. Without them, the difference of a set of all the values the
- * caller names and the set at hand gives the complement. A complement over the width would yield
- * values without enumerators where an enumeration declares fewer enumerators than `BitCount` or
- * leaves gaps between their values, so the set has no such complement.
+ * listed without static reflection. Without them, the difference of a set of all the values
+ * the caller names and the set at hand gives the complement. A complement over the width would
+ * yield values without enumerators where an enumeration declares fewer enumerators than `BitCount`
+ * or leaves gaps between their values, so the set has no such complement.
  *
  * A set is a bidirectional range of the values it holds, and iteration yields them as `Enum` in
  * ascending order of their values, so the set works with the views and the algorithms of
@@ -1006,8 +1009,8 @@ namespace scl
  *
  * @tparam Values Types of the values, each of them `Enum`.
  * @param  values Values the set holds.
- * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1026,8 +1029,8 @@ namespace scl
  * @brief Tells whether the set holds a value.
  * @param value Value to look for.
  * @return `true` if the set holds @p value.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1035,8 +1038,8 @@ namespace scl
  * @brief Tells whether the set holds a value, as `operator[]` does.
  * @param value Value to look for.
  * @return `true` if the set holds @p value.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1045,8 +1048,8 @@ namespace scl
  * @tparam Values Types of the values, each of them `Enum`.
  * @param  values Values to look for.
  * @return `true` if the set holds each of @p values; `true` for no values.
- * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1055,8 +1058,8 @@ namespace scl
  * @tparam Values Types of the values, each of them `Enum`.
  * @param  values Values to look for.
  * @return `true` if the set holds one of @p values or more; `false` for no values.
- * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1065,8 +1068,8 @@ namespace scl
  * @tparam Values Types of the values, each of them `Enum`.
  * @param  values Values to look for.
  * @return `true` if the set holds no value of @p values; `true` for no values.
- * @throws std::out_of_range If a value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If a value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1151,8 +1154,8 @@ namespace scl
  * @brief Returns the union of the set and a set of one value.
  * @param value Value to add.
  * @return A copy of the set that holds @p value as well.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1160,8 +1163,8 @@ namespace scl
  * @brief Returns the intersection of the set and a set of one value.
  * @param value Value to keep.
  * @return A set that holds @p value if this set holds it, and an empty set otherwise.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1169,8 +1172,8 @@ namespace scl
  * @brief Returns the symmetric difference of the set and a set of one value.
  * @param value Value to add if the set does not hold it, and to remove if it does.
  * @return A copy of the set with @p value toggled.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1178,8 +1181,8 @@ namespace scl
  * @brief Returns the difference of the set and a set of one value.
  * @param value Value to remove.
  * @return A copy of the set without @p value.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1225,8 +1228,8 @@ namespace scl
  * @brief Adds a value to the set.
  * @param value Value to add.
  * @return This set.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1234,8 +1237,8 @@ namespace scl
  * @brief Keeps only @p value in the set, or empties the set if it does not hold @p value.
  * @param value Value to keep.
  * @return This set.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1243,8 +1246,8 @@ namespace scl
  * @brief Adds a value the set does not hold, or removes one it holds.
  * @param value Value to toggle.
  * @return This set.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1252,8 +1255,8 @@ namespace scl
  * @brief Removes a value from the set.
  * @param value Value to remove.
  * @return This set.
- * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
- *                           compile.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call is not
+ *                           a constant expression.
  */
 
 /**
@@ -1322,9 +1325,11 @@ namespace scl
  * @class scl::flags::const_iterator
  * @brief Bidirectional iterator over the values a set holds, in ascending order of the values.
  *
- * The iterator keeps the value at which it stands, and dereferencing it returns that value as
- * `Enum`. Moving it forward or back searches the set for the next or the previous value the set
- * holds, so a change of the set invalidates every iterator into it.
+ * The iterator keeps a pointer to the set and the value at which it stands, and dereferencing it
+ * returns that value as `Enum`. Moving it forward or back searches the set for the next or
+ * the previous value the set holds. A change of the set invalidates every iterator into it, since
+ * an iterator may then stand at a value the set no longer holds; the end of the lifetime of the set
+ * does as well, since the iterator keeps a pointer to the set.
  *
  * Dereferencing returns a value, not a reference. The iterator satisfies the concept
  * `std::bidirectional_iterator`, and its member `iterator_category` names the bidirectional
@@ -1333,6 +1338,8 @@ namespace scl
  * the standard sets on a bidirectional iterator apart from the concepts, and those requirements
  * ask dereferencing to return a reference, so an algorithm that keeps a reference or a pointer to
  * `*it` should not be given this iterator.
+ *
+ * @snippet flags/common/flags_common_example.cpp iteration
  */
 
 /**
@@ -1429,12 +1436,12 @@ namespace scl
  * @internal
  * @def SCL_DETAIL_FLAGS_STD_POPCOUNT
  * @ingroup scl_utility_flags
- * @brief Whether std::popcount is known to compile to a count without a call and without a check of the processor.
+ * @brief Whether the member function size() counts the bits of each word by std::popcount.
  */
 
 /**
  * @internal
  * @def SCL_DETAIL_FLAGS_MSVC_POPCNT
  * @ingroup scl_utility_flags
- * @brief Whether MSVC counts a word with the instruction popcnt after a check of the processor.
+ * @brief Whether, with MSVC, size() counts the bits of words by popcnt after a processor check.
  */

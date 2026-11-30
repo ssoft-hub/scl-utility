@@ -1,7 +1,9 @@
 # Flags Benchmarks
 
 - Suite: `benchmark/flags/`
-- Configure: `cmake --preset <preset> -DSCL_BUILD_BENCHMARKS=ON`
+- Configure: the directory `project/cmake/benchmark` of the module added to the build tree after
+  `project/cmake`; the timing target needs the variable `BENCHMARK_FOUND` and the target
+  `benchmark::benchmark_main`
 - Timing target: `utility_flags_gbench`
 - Size target: `utility_flags_size`
 
@@ -13,13 +15,13 @@ given on this page, together with how that time compares with the same calls of 
 number of values it can hold, is given by the template parameter `BitCount`.
 
 On average the calls of the class template `scl::flags` are faster than the same calls of the class
-template `std::bitset` in each of the five measured configurations of compiler and system:
+template `std::bitset` in each of the five measured configurations of compiler and system, and
 the geometric mean of the ratio of the times lies between 0.65 and 0.82. In some cases a call of
-the class template `scl::flags` is slower, and for each such case the section [Comparison with
-`std::bitset`](#comparison-with-stdbitset) shows, from the code the compiler generates, that
-the difference comes not from the algorithms of the class template `scl::flags` but from the layout
-of the class template `std::bitset` in the library, from the vectorization of the batch of calls, or
-from the placement of the code.
+the class template `scl::flags` is slower than the same call of the class template `std::bitset`,
+and for each such case the section [Comparison with `std::bitset`](#comparison-with-stdbitset)
+shows, from the code the compiler generates, that the difference comes not from the algorithms of
+the class template `scl::flags` but from the layout of the class template `std::bitset` in
+the library, from the vectorization of the batch of calls, or from the placement of the code.
 
 The bits of a set are kept in an array of unsigned integers, and the integer width was chosen by
 comparing the storage variants:
@@ -59,9 +61,9 @@ The storage variants differ in what holds the bits of a set and in the algorithm
 
 The variants `bytes`, `narrow_words` and `wide_words` run the algorithm of the class template
 `scl::flags`, so a difference in time between them and the variant `shipped` comes from the integer
-width. The one exception is the bit count of the variant `bytes` with GCC and Clang, which counts
+width. The one exception is the bit count of the variant `bytes` with GCC, which counts
 the bits of each byte by the function `std::popcount`. The variant `baseline`, in turn, keeps
-the integer width of the variant `shipped` and runs direct algorithms: for example, its member
+the integer width of the variant `shipped` and runs direct algorithms. For example, its member
 function `any_of` walks the integers and returns `true` at the first integer where the sets
 intersect, and its member function `all_of` taking values first builds a set of those values.
 A difference between the variants `baseline` and `shipped` therefore comes from the algorithms
@@ -349,22 +351,22 @@ from the way GCC 13.1 copies the set in the timing loop. The copy is written to 
 instructions and then read by one 16-byte vector instruction. Such a read cannot take its data from
 two stores that have not completed yet, and the processor waits until the stores reach the cache.
 
-At the widths 8 and 32 the case `size` is faster with GCC than with Clang and MSVC, since GCC counts
-the bits of four sets of the batch with the same vector instructions, while Clang and MSVC run
-the batch in a loop over one set at a time. At the width 256 the case `size` takes longer with
-GCC than with Clang 22.1 and MSVC. The programs are built without the option `-mpopcnt`, so with
-GCC the bits are counted in software, byte by byte, as described in the section
-[Algorithms](#algorithms), with MSVC by the instruction `popcnt` after the processor is checked at
-the start of the program, and with Clang by the function `std::popcount`, with Clang putting, at
-the width 256, the integers of two sets of the batch into one vector register. With the option
-`-mpopcnt` or `-march=x86-64-v2` the bits of each integer are counted by one instruction with GCC as
-well.
+At the widths 8 and 32 the case `size` is faster with GCC than with Clang and MSVC, since, in
+the code GCC generates, the bits of four sets of the batch are counted by the same vector
+instructions, while, in the code Clang and MSVC generate, the batch runs in a loop over one set at
+a time. At the width 256 the case `size` takes longer with GCC than with Clang 22.1 and MSVC.
+The programs are built without the option `-mpopcnt`, so with GCC the bits are counted in software,
+byte by byte, as described in the section [Algorithms](#algorithms), with MSVC by the instruction
+`popcnt` after the processor is checked at the start of the program, and with Clang by the function
+`std::popcount`, and at the width 256 the code Clang generates puts the integers of two sets of
+the batch into one vector register. With the option `-mpopcnt` or `-march=x86-64-v2` the bits of
+each integer are counted by one instruction with GCC as well.
 
 ## Algorithms
 
 The algorithms of the class template `scl::flags` were chosen from the code GCC, Clang and
 MSVC generate for them, and checked against the variant `baseline`. Where two compilers generate
-better code for different forms of one algorithm, each compiler gets its own form.
+the fastest code from different forms of one algorithm, each compiler gets its own form.
 
 - **Predicates over sets.** The member functions `all_of`, `any_of` and `none_of` taking a set do
   not leave the loop early. For example, the member function `all_of` combines by OR the missing
@@ -384,26 +386,30 @@ better code for different forms of one algorithm, each compiler gets its own for
   separately, with no set built of the values.
 - **The member function `size()`.** The way the set bits are counted depends on the compiler and
   the platform:
-  - with Clang, and on a platform with a bit count instruction, for example with the option
-    `-mpopcnt` or on ARM64, the bits of each integer are counted by the function `std::popcount`;
-  - with MSVC on x86 and x64 the presence of the instruction `popcnt` is checked once at the start
-    of the program, rather than before counting each integer as the function `std::popcount` of
-    the MSVC library does. Where the set takes at most eight integers, the bits of all its integers
-    are counted with no loop, and otherwise in a loop over four integers at a time, so
-    the instructions `popcnt` write to different registers. Where the instruction is missing,
-    a software count moved to a separate function is called;
-  - with the other compilers, for example with GCC without the option `-mpopcnt` and on
-    the Cortex-M4, the bits are counted in software, byte by byte, with no call to the function
-    `__popcountdi2` of the library libgcc. One pass sums the bytes of up to 31 integers, since a sum
-    of 31 bytes of at most 8 bits each still fits in a byte.
-- **The member function `clear()`.** With MSVC an empty array is assigned to the integers, and with
-  the other compilers the array is filled with zeros by the member function `fill`. MSVC turns
-  the assignment into vector stores, while with the member function `fill` the case `clear` at
-  the width 256 takes 9 times as long. With GCC, conversely, the case `clear` with the member
+  - where the macro `__POPCNT__` or `__AVX__` is defined, for example with the option `-mpopcnt`
+    or `/arch:AVX`, with Clang, and on ARM64, the bits of each integer are counted by the function
+    `std::popcount`;
+  - with MSVC on x86 and x64 where the macro `__AVX__` is not defined, that is, without the option
+    `/arch:AVX` or an option of a later instruction set, the presence of the instruction `popcnt` is
+    checked once at the start of the program, rather than before counting each integer as
+    the function `std::popcount` of the MSVC library does. Where the set takes at most eight
+    integers, the bits of all its integers are counted with no loop, and otherwise in a loop over
+    four integers at a time, so the instructions `popcnt` write to different registers. Where
+    the instruction is missing, a software count moved to a separate function is called;
+  - with the other compilers, for example with GCC where neither of the two macros is defined, and
+    on the Cortex-M4, the bits are counted in software, byte by byte, with no call to the function
+    `__popcountdi2` of the library libgcc. One pass sums the bytes of up to 31 integers, since each
+    byte then holds the count of its set bits, at most 8, and a sum of 31 such counts, at most
+    248, still fits in a byte.
+- **The member function `clear()`.** Where the macro `_MSC_VER` is defined, that is, with MSVC and
+  with Clang for the MSVC target, an empty array is assigned to the integers, and elsewhere
+  the array is filled with zeros by the member function `fill`. MSVC turns the assignment into
+  vector stores, while with the member function `fill` the case `clear` at the width 256 takes
+  9 times as long as with the assignment. With GCC, conversely, the case `clear` with the member
   function `fill` takes half the time it takes with the assignment of an empty array in the variant
   `baseline`, for example 0.45 ns against 0.90 ns with GCC 13.1 at the width 256. The exception is
-  GCC 16.0.1 at the width 256, which turns both forms into vector stores. With Clang both forms take
-  the same time.
+  GCC 16.0.1 at the width 256, which turns both forms into vector stores. With Clang on Linux both
+  forms take the same time.
 - **Operators with a value.** Where the set takes several integers, the operators `|`, `&` and `^`
   with a value walk all the integers once and combine each integer with a mask that holds the bit of
   the value only in the integer of that value. The operator `-` with a value copies the set and
@@ -423,10 +429,10 @@ better code for different forms of one algorithm, each compiler gets its own for
 Compared with the variant `baseline` the calls in the variant `shipped` are faster, as the table
 shows. The number in the table is the geometric mean of the ratio of the time in the variant
 `shipped` to the time in the variant `baseline` over 136 cases, that is, over the 34 cases at each
-of the four widths. A number below 1 means the calls in the variant `shipped` are faster. The counts
-faster, equal and slower give the number of cases that run faster in the variant `shipped` than in
-the variant `baseline`, in the same time, and slower, by the rule of the section [Rounds and
-floor](#rounds-and-floor).
+of the four widths. A number below 1 means the calls in the variant `shipped` are faster than in
+the variant `baseline`. The counts faster, equal and slower give the number of cases that run faster
+in the variant `shipped` than in the variant `baseline`, in the same time, and slower, by the rule
+of the section [Rounds and floor](#rounds-and-floor).
 
 | Compiler | Mean | Faster | Equal | Slower |
 |---|---|---|---|---|
@@ -437,19 +443,20 @@ floor](#rounds-and-floor).
 | Clang 22.1, Linux | 0.93 | 25 | 110 | 1 |
 
 A few cases run slower than in the variant `baseline`. With GCC 13.1 and GCC 16.0.1 at
-the width 256 the cases `any_of_set` and `none_of_set` take 15-36% longer, since GCC unrolls
-the batch of 16 calls into 247-259 instructions with no conditional branch, while the loop of
-the variant `baseline` with an early exit takes 30-31 instructions. The data of the batch do not
-change during the measurement, so the branches of that loop are always predicted right, and
-the measurement does not show the cost of a misprediction. With Clang 22.1 on both systems the case
-`all_of_set` at the width 8, and on Windows at the width 32 as well, takes longer because of
-the vectorization of the batch, as in the comparison with the variant `bitsets`. The other cases,
-including 14 with MSVC, come from code placement and register allocation. For example, the operators
-`|`, `&` and `^` over sets run the same instructions in the variants `shipped` and `baseline`, yet
-with MSVC the case `union_of_sets` at the width 8 takes 39% longer in the variant `shipped`.
-The case `iterate_backward` at the width 256 takes 17% longer with GCC 13.1 than in the variant
-`baseline`, although the loop of the batch takes 81 instructions in both variants, and 23% less with
-GCC 16.0.1.
+the width 256 the cases `any_of_set` and `none_of_set` take 15-36% longer than in the variant
+`baseline`, since GCC unrolls the batch of 16 calls into 247-259 instructions with no conditional
+branch, while the loop of the variant `baseline` with an early exit takes 30-31 instructions.
+The data of the batch do not change during the measurement, so the branches of that loop are always
+predicted right, and the measurement does not show the cost of a misprediction. With Clang 22.1 on
+both systems the case `all_of_set` at the width 8, and on Windows at the width 32 as well, takes
+longer than in the variant `baseline` because of the vectorization of the batch, as in
+the comparison with the variant `bitsets`. The other cases, including 14 with MSVC, come from code
+placement and register allocation. For example, the operators `|`, `&` and `^` over sets run
+the same instructions in the variants `shipped` and `baseline`, yet with MSVC the case
+`union_of_sets` at the width 8 takes 39% longer in the variant `shipped` than in the variant
+`baseline`. The case `iterate_backward` at the width 256 takes 17% longer with GCC 13.1 than in
+the variant `baseline`, although the loop of the batch takes 81 instructions in both variants, and
+23% less than in the variant `baseline` with GCC 16.0.1.
 
 ## Attributes
 
@@ -465,8 +472,8 @@ with GCC 13.1, Clang 22.1 and MSVC 19.44, over these variants:
 - the macro `SCL_UNLIKELY` on the check for a value out of range;
 - the macro `SCL_COLD` on the function that rejects a value out of range.
 
-No variant made the calls faster with any compiler by a difference that recurred in every round and
-exceeded the null floor. None of these attributes is therefore applied.
+No variant made the calls faster than without the attribute with any compiler by a difference that
+recurred in every round and exceeded the null floor. None of these attributes is therefore applied.
 
 The attribute `SCL_NOINLINE` is applied to the software bit count with MSVC, from the code
 the compiler generates. Where the software count is inlined into the member function `size()`,
@@ -491,12 +498,13 @@ and slower, by the rule of the section [Rounds and floor](#rounds-and-floor).
 | GCC 16.0.1, Linux | 0.77 | 61 | 61 | 14 |
 | Clang 22.1, Linux | 0.81 | 43 | 81 | 12 |
 
-The class template `scl::flags` gains most in a walk over the set. The class template `std::bitset`
-has no member function that searches for the next set bit, so a walk tests the bits one by one, and
-from the width 32 on the cases `iterate` and `iterate_backward` take 3.5-45 times as long in
-the variant `bitsets` as in the variant `shipped`. Besides, most member functions of the class
-template `std::bitset` are `constexpr` only from C++23 on, while every operation of the class
-template `scl::flags` can run at compile time from C++20 on.
+The calls of the class template `scl::flags` are faster than the calls of the class template
+`std::bitset` by the widest margin in a walk over the set. The class template `std::bitset` has no
+member function that searches for the next set bit, so a walk tests the bits one by one, and from
+the width 32 on the cases `iterate` and `iterate_backward` take 3.5-45 times as long in the variant
+`bitsets` as in the variant `shipped`. Besides, most member functions of the class template
+`std::bitset` are `constexpr` only from C++23 on, while every operation of the class template
+`scl::flags` can run at compile time from C++20 on.
 
 The cases where a call of the class template `scl::flags` is slower than a call of the class
 template `std::bitset` were examined in the code the compilers generate. In none of them does
@@ -506,12 +514,12 @@ three kinds.
 ### Layout of `std::bitset` in the library
 
 In these cases GCC treats a set that is copied and then changed differently depending on
-the integers that hold its bits. For the variant `shipped` GCC writes the copy to memory and then
-changes the integer in memory, so it writes the integer twice. For the variant `bitsets`
-GCC computes the result in a register and writes it once, since the library libstdc++ clears
-the excess upper bits after the complement of a set, and on MinGW an object of the type
-`std::bitset<64>` keeps its bits in two 32-bit integers, which GCC combines with one vector
-instruction.
+the integers that hold its bits. For the variant `shipped` the code GCC generates writes the copy to
+memory and then changes the integer in memory, so it writes the integer twice. For the variant
+`bitsets` the code GCC generates computes the result in a register and writes it once, since
+the library libstdc++ clears the excess upper bits after the complement of a set, and on MinGW
+an object of the type `std::bitset<64>` keeps its bits in two 32-bit integers, and the code
+GCC generates combines them with one vector instruction.
 
 | Compiler | Cases | Ratio of times |
 |---|---|---|
@@ -519,26 +527,28 @@ instruction.
 | GCC 16.0.1, Linux | `remove_set` at the widths 8 and 32 | 1.54-1.98 |
 
 The case `iterate_backward` at the width 8 with Clang 22.1 on Linux, where it takes 1.13-1.15 times
-as long, belongs to the same kind. On Windows and on Linux Clang 22.1 generates the same code for
-the variant `shipped`, and the times match, 5.02 and 5.03 ns. The time of the variant `bitsets`
-differs, 4.45 ns with the library libstdc++ and 5.02 ns with the MSVC library.
+as long as in the variant `bitsets`, belongs to the same kind. On Windows and on Linux
+Clang 22.1 generates the same code for the variant `shipped`, and the times match, 5.02 and 5.03 ns.
+The time of the variant `bitsets` differs, 4.45 ns with the library libstdc++ and 5.02 ns with
+the MSVC library.
 
 ### Vectorization of the batch
 
-In these cases the compiler runs several calls of the batch with one vector instruction, or unrolls
-the batch differently than for the variant `shipped`. For example, in the case `size` Clang on Linux
-counts the bits of two sets of the variant `bitsets` with the same vector instructions, while it
-runs the batch of the variant `shipped` in a loop over one set at a time. Objects of the types
-`std::bitset<8>` and `std::bitset<32>` take 8 bytes in the library libstdc++, while a set of
-the class template `scl::flags` of the same width takes 4 bytes, and GCC 16.0.1 gathers 8-byte sets
-of the batch into vector registers with fewer instructions than 4-byte ones: in the case
-`union_of_sets` at the width 32 the loop of the batch takes 56 instructions in the variant `bitsets`
-and 72 in the variant `shipped`. Clang 22.1 generates the same code for the variant `shipped` on
-Windows and on Linux, and the times match, for example 1.18 and 1.19 ns in the case `size` at
-the width 8, while the time of the variant `bitsets` is shorter with the library libstdc++, 0.64 ns,
-than with the MSVC library, 1.48 ns. In the case `equal` MSVC unrolls the batch of the variant
-`bitsets` in full and folds the batch of the variant `shipped` into a loop, although each call runs
-the same comparison instructions in both variants.
+In these cases the code the compiler generates runs several calls of the batch with one vector
+instruction, or the compiler unrolls the batch differently than for the variant `shipped`. For
+example, in the case `size` on Linux the code Clang generates counts the bits of two sets of
+the variant `bitsets` with the same vector instructions, while it runs the batch of the variant
+`shipped` in a loop over one set at a time. Objects of the types `std::bitset<8>` and
+`std::bitset<32>` take 8 bytes in the library libstdc++ on Linux, while a set of the class template
+`scl::flags` of the same width takes 4 bytes, and the code GCC 16.0.1 generates gathers 8-byte sets
+of the batch into vector registers with fewer instructions than 4-byte ones. For example, in
+the case `union_of_sets` at the width 32 the loop of the batch takes 56 instructions in the variant
+`bitsets` and 72 in the variant `shipped`. Clang 22.1 generates the same code for the variant
+`shipped` on Windows and on Linux, and the times match, for example 1.18 and 1.19 ns in the case
+`size` at the width 8, while the time of the variant `bitsets` is shorter with the library
+libstdc++, 0.64 ns, than with the MSVC library, 1.48 ns. In the case `equal` MSVC unrolls the batch
+of the variant `bitsets` in full and folds the batch of the variant `shipped` into a loop, although
+each call runs the same comparison instructions in both variants.
 
 | Compiler | Cases | Ratio of times |
 |---|---|---|
@@ -556,11 +566,12 @@ the variant `shipped` and 115 in the variant `bitsets`.
 
 In these cases the variants `shipped` and `bitsets` run the same instructions, or instructions that
 differ only in the choice of registers and in one move, or the variant `shipped` runs fewer
-instructions. For example, with MSVC in the cases `union_of_sets` at the widths 8 and 64 and
-`intersection_of_sets` at the width 32 the loop of the batch matches instruction for instruction in
-both variants. The time still differs, since the code lies at different addresses, and, as
-the section [Rounds and floor](#rounds-and-floor) shows, with MSVC the time differs between
-the variants `shipped` and `narrow_words` as well, which run the same instructions.
+instructions than the variant `bitsets`. For example, with MSVC in the cases `union_of_sets` at
+the widths 8 and 64 and `intersection_of_sets` at the width 32 the loop of the batch matches
+instruction for instruction in both variants. The time still differs, since the code lies at
+different addresses, and, as the section [Rounds and floor](#rounds-and-floor) shows, with
+MSVC the time differs between the variants `shipped` and `narrow_words` as well, which run the same
+instructions.
 
 | Compiler | Cases | Ratio of times |
 |---|---|---|
@@ -574,11 +585,11 @@ the variants `shipped` and `narrow_words` as well, which run the same instructio
 The tables of this section give, for each width of the set and each compiler, how many times as long
 the calls take under a given storage as under the chosen one. The number is the geometric mean of
 the ratio of times over the 34 cases. For example, the number 2.00 means that the calls take twice
-as long on average as under the chosen storage, and a number below 1 means that the calls are
-faster. At the widths 8 and 32 the storage in 32-bit integers was chosen, and at the widths 64 and
-256 the storage in 64-bit integers, so the column of the chosen storage holds 1.00. The parentheses
-give how many cases run slower and how many faster under a given storage than under the chosen one,
-by the rule of the section [Rounds and floor](#rounds-and-floor).
+as long on average as under the chosen storage, and a number below 1 means that the calls are faster
+than under the chosen storage. At the widths 8 and 32 the storage in 32-bit integers was chosen, and
+at the widths 64 and 256 the storage in 64-bit integers, so the column of the chosen storage holds
+1.00. The parentheses give how many cases run slower and how many faster under a given storage than
+under the chosen one, by the rule of the section [Rounds and floor](#rounds-and-floor).
 
 At the width 8:
 
@@ -624,28 +635,29 @@ At the width 256:
 
 With bytes the calls take on average 1.8-2.8 times as long as under the chosen storage at
 the width 32, 2.1-3.4 times as long at the width 64 and 1.7-2.9 times as long at the width 256. From
-the width 32 on, 20 to 30 cases out of 34 run slower with each compiler, since a scan of the set
-visits four times as many bytes as 32-bit integers, and eight times as many as 64-bit ones. At
-the width 8, where the set takes one byte, the calls with bytes take 13-36% longer on average with
-GCC 13.1 and with Clang 22.1 on both systems. With MSVC and GCC 16.0.1 at the width 8 the calls with
-bytes are 1-4% faster on average, 9 to 13 cases run faster and 5 to 7 slower. Since in three
-configurations out of five the storage in bytes is markedly slower at the width 8, and from
-the width 32 on it is slower everywhere, the bits are not kept in bytes.
+the width 32 on, 20 to 30 cases out of 34 run slower than under the chosen storage with each
+compiler, since a scan of the set visits four times as many bytes as 32-bit integers, and eight
+times as many as 64-bit ones. At the width 8, where the set takes one byte, the calls with bytes
+take 13-36% longer on average than with 32-bit integers with GCC 13.1 and with Clang 22.1 on both
+systems. With MSVC and GCC 16.0.1 at the width 8 the calls with bytes are 1-4% faster on average
+than with 32-bit integers, 9 to 13 cases run faster and 5 to 7 slower. Since in three configurations
+out of five the storage in bytes is markedly slower than the chosen storage at the width 8, and from
+the width 32 on it is slower than the chosen storage everywhere, the bits are not kept in bytes.
 
 ### 32-bit integers at a width of at most 32
 
 At the widths 8 and 32 the calls with 64-bit integers take 3-7% longer on average than with 32-bit
 ones, with 7 to 18 cases running slower with each compiler and 3 to 5 faster. Besides, the size of
-the set doubles to 8 bytes from 4, and on the Cortex-M4 the code of every case grows, as the section
-[Code size](#code-size) shows. At a width of at most 32 the bits are therefore kept in one 32-bit
-integer.
+the set doubles to 8 bytes from 4, and on the Cortex-M4 the code of every case is larger than with
+32-bit integers, as the section [Code size](#code-size) shows. At a width of at most 32 the bits are
+therefore kept in one 32-bit integer.
 
 ### 64-bit integers at a width above 32
 
 At the widths 64 and 256, on a platform where the type `std::size_t` has 64 bits, the calls with
 32-bit integers take 1.2-1.9 times as long on average as with 64-bit ones. With each compiler 11 to
-31 cases run slower, and at most 6 faster. On a platform where the type `std::size_t` has 64 bits
-the bits are therefore kept in 64-bit integers at a width above 32.
+31 cases run slower than with 64-bit integers, and at most 6 faster. On a platform where the type
+`std::size_t` has 64 bits the bits are therefore kept in 64-bit integers at a width above 32.
 
 On a platform where the type `std::size_t` has 32 bits, the Cortex-M4 for example, a bitwise
 operation on a 64-bit integer takes a pair of 32-bit instructions, and a search for the lowest set
@@ -656,10 +668,10 @@ a set of any width are therefore kept in 32-bit integers.
 
 The tables give how many bytes the functions of the file `flags_size.cpp` take in the section
 `.text`. The code is built by the compiler `arm-none-eabi-g++` 13.2.1 for the Cortex-M4 with
-the option `-Os`, without RTTI and without exceptions, as in the preset `arm-none-eabi`. Each call
-runs in its own wrapper function. The size cases are listed in the table, where the parameters `set`
-and `other` of the wrapper are sets of one type and the parameter `value` is a value of
-the enumeration:
+the options `-Os` and `-mcpu=cortex-m4 -mthumb -ffunction-sections -fdata-sections`, without RTTI
+and without exceptions. Each call runs in its own wrapper function. The size cases are listed in
+the table, where the parameters `set` and `other` of the wrapper are sets of one type and
+the parameter `value` is a value of the enumeration:
 
 | Case | Call |
 |---|---|
@@ -726,17 +738,20 @@ instructions that search for the lowest set bit. In the variant `bytes` the code
 is smaller than in the variant `shipped`, since it counts the bits of each byte by a call to
 the function `__popcountsi2`, whose size is not counted. The code of the other cases at
 the widths 8 and 256 differs from the code of the variant `shipped` by at most 12 bytes, and at
-the width 32 the code of the cases `all_of`, `any`, `union` and `iterate` grows by 12-64 bytes,
-since a loop handles four bytes in place of one 32-bit integer.
+the width 32 the code of the cases `all_of`, `any`, `union` and `iterate` is 12-64 bytes larger than
+in the variant `shipped`, since a loop handles four bytes in place of one 32-bit integer.
 
 In the variant `bitsets` the code of the cases `construct` and `add` is 28-42 bytes larger at every
-width than in the variant `shipped`. The code of the case `size` is smaller in the variant
-`bitsets`, since it calls the function `__popcountsi2`, whose size is not counted, while in
-the variant `shipped` the bits are counted by the code of the class template itself, byte by byte,
-as described in the section [Algorithms](#algorithms). At the widths 8 and 32 the code of the cases
-`contains` and `all_of` in the variant `shipped` is 2-8 bytes larger than in the variant `bitsets`,
-and at the width 256 it is 4-30 bytes smaller. The time of the calls on the Cortex-M4 was not
-measured.
+width than in the variant `shipped`. The code of the case `size` is smaller in the variant `bitsets`
+than in the variant `shipped`, since it calls the function `__popcountsi2`, whose size is not
+counted, while in the variant `shipped` the bits are counted by the code of the class template
+itself, byte by byte, as described in the section [Algorithms](#algorithms). At the widths 8 and
+32 the code of the cases `contains` and `all_of` in the variant `shipped` is 2-8 bytes larger than
+in the variant `bitsets`, since GCC with the option `-Os` does not inline the member function into
+the function of the case, and the call of the member function takes 8 bytes, while the member
+function itself is no longer than the code of the variant `bitsets`. At the width 256 the code of
+these cases is 4-30 bytes smaller in the variant `shipped` than in the variant `bitsets`. The time
+of the calls on the Cortex-M4 was not measured.
 
 ---
 
