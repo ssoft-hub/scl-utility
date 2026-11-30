@@ -105,11 +105,12 @@ included, and a value of an enumeration type as `Type::N`.
 |-----------|--------|-------------|
 | [key](hash/key.md) | `<scl/utility/hash.h>` | Strongly-typed hash value; usable as switch label, map key, and NTTP |
 
-### Flags — type-safe set of enumeration values
+### Flags - set of enumeration values
 
-| Component | Header | Description |
-|-----------|--------|-------------|
-| [flags](flags/flags.md) | `<scl/utility/flags.h>` | Set of enumeration values: set algebra, set predicates, and a bidirectional range over the values held |
+The group contains a class template whose object holds a set of values of an enumeration in place
+of a bit mask of an integer type.
+
+[To the group](flags/index.md)
 
 ### Preprocessor - macros of the build and of compile time
 
@@ -216,7 +217,7 @@ enum class permission
     execute,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
 
 constexpr permissions read_write{permission::read, permission::write};
 
@@ -228,7 +229,7 @@ int main()
     permissions granted = read_write;
     granted |= permission::execute;
 
-    ::std::cout
+    std::cout
         << granted[permission::read]    // 1
         << granted[permission::execute] // 1
         << granted.size() << '\n';      // 3

@@ -107,11 +107,12 @@ target_link_libraries(your_target PRIVATE scl::utility)
 |-----------|-----------|----------|
 | [key](hash/key.md) | `<scl/utility/hash.h>` | Строго типизированное хеш-значение: метка switch, ключ контейнера, NTTP |
 
-### Flags — типобезопасное множество значений перечисления
+### Flags - множество значений перечисления
 
-| Компонент | Заголовок | Описание |
-|-----------|-----------|----------|
-| [flags](flags/flags.md) | `<scl/utility/flags.h>` | Множество значений перечисления: алгебра множеств, предикаты и двунаправленный диапазон по хранимым значениям |
+В группу входит шаблон класса, объект которого хранит множество значений перечисления
+вместо битовой маски целого типа.
+
+[К группе](flags/index.md)
 
 ### Preprocessor - макросы сборки и этапа компиляции
 
@@ -218,7 +219,7 @@ enum class permission
     execute,
 };
 
-using permissions = ::scl::flags<permission>;
+using permissions = scl::flags<permission>;
 
 constexpr permissions read_write{permission::read, permission::write};
 
@@ -230,7 +231,7 @@ int main()
     permissions granted = read_write;
     granted |= permission::execute;
 
-    ::std::cout
+    std::cout
         << granted[permission::read]    // 1
         << granted[permission::execute] // 1
         << granted.size() << '\n';      // 3

@@ -7,7 +7,9 @@
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace
@@ -57,7 +59,7 @@ namespace
     constexpr Flags every_ordinal_of()
     {
         Flags result;
-        for (::std::size_t ordinal = 0; ordinal < Flags::capacity; ++ordinal)
+        for (::std::size_t ordinal = 0; ordinal < Flags::capacity(); ++ordinal)
             result |= static_cast<Flags::enum_type>(ordinal);
         return result;
     }
@@ -82,9 +84,54 @@ TEST(FlagsTest, ConstructAllOfAndSubscript)
 
 TEST(FlagsTest, OrdinalOutOfRangeThrows)
 {
-    using tiny = ::scl::flags<flag_number, 2>;                           // valid ordinals: 0,1
-    EXPECT_THROW((void)tiny(flag_number::Three), ::std::out_of_range);   // ctor, ordinal 2
-    EXPECT_THROW((void)tiny{}[flag_number::Three], ::std::out_of_range); // subscript
+    using tiny = ::scl::flags<flag_number, 2>;
+    EXPECT_THROW(::std::ignore = tiny(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}[flag_number::Three], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.all_of(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.any_of(flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = tiny{}.none_of(flag_number::Three), ::std::out_of_range);
+}
+
+TEST(FlagsTest, OrdinalOutOfRangeThroughOperatorsThrows)
+{
+    using tiny = ::scl::flags<flag_number, 2>;
+    tiny held{flag_number::One};
+    EXPECT_THROW(::std::ignore = held | flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held & flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held ^ flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held - flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held |= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held &= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held ^= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(held -= flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held == flag_number::Three, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = flag_number::Three == held, ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held != flag_number::Three, ::std::out_of_range);
+}
+
+TEST(FlagsTest, OrdinalOutOfRangeAfterDecidingValueThrows)
+{
+    using tiny = ::scl::flags<flag_number, 2>;
+    tiny const held{flag_number::One};
+    EXPECT_THROW(::std::ignore = held.all_of(flag_number::Two, flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.any_of(flag_number::One, flag_number::Three), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = held.none_of(flag_number::One, flag_number::Three), ::std::out_of_range);
+}
+
+TEST(FlagsTest, NegativeOrdinalThrows)
+{
+    enum class signed_flag : int
+    {
+        Negative = -1,
+        Zero = 0,
+    };
+    using signed_flags = ::scl::flags<signed_flag, 2>;
+
+    EXPECT_THROW(::std::ignore = signed_flags(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}[signed_flag::Negative], ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.all_of(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.any_of(signed_flag::Negative), ::std::out_of_range);
+    EXPECT_THROW(::std::ignore = signed_flags{}.none_of(signed_flag::Negative), ::std::out_of_range);
 }
 
 TEST(FlagsTest, BitwiseOperators)
@@ -253,6 +300,11 @@ TEST(FlagsTest, RangeConceptsAndSize)
     STATIC_EXPECT_TRUE(flag_numbers(One, Three).size() == 2u);
 }
 
+TEST(FlagsTest, IteratorDereferenceIsNoexcept)
+{
+    STATIC_EXPECT_TRUE(noexcept(*::std::declval<flag_numbers::const_iterator const &>()));
+}
+
 TEST(FlagsTest, ForwardIteration)
 {
     using enum flag_number;
@@ -279,6 +331,17 @@ TEST(FlagsTest, ReverseIteration)
     ASSERT_EQ(seen.size(), 2u);
     EXPECT_EQ(seen[0], Three);
     EXPECT_EQ(seen[1], One);
+}
+
+TEST(FlagsTest, ConstReverseIteratorsMatchReverseIterators)
+{
+    using enum flag_number;
+    flag_numbers const f{One, Three};
+
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(f.crbegin()), flag_numbers::const_reverse_iterator>));
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(f.crend()), flag_numbers::const_reverse_iterator>));
+    EXPECT_EQ(f.crbegin(), f.rbegin());
+    EXPECT_EQ(f.crend(), f.rend());
 }
 
 TEST(FlagsTest, IteratorBoundaries)
