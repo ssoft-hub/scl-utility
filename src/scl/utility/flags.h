@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <type_traits>
 
 #if SCL_HAS_EXCEPTIONS
@@ -31,6 +32,12 @@
 
 namespace scl::detail
 {
+    template <typename Integer>
+    inline constexpr bool flags_signed_v = static_cast<Integer>(-1) < Integer{0};
+
+    // The widest set whose byte count (BitCount + 7) / 8 std::size_t can compute.
+    inline constexpr ::std::size_t flags_max_bit_count = ::std::numeric_limits<::std::size_t>::max() - 7;
+
     // Not constexpr, so a call reaching it ends constant evaluation with an error.
     [[noreturn]]
     inline void reject_flag_ordinal()
@@ -60,6 +67,10 @@ namespace scl
         using const_reverse_iterator = ::std::reverse_iterator<const_iterator>;
 
     private:
+        static_assert(
+            BitCount <= ::scl::detail::flags_max_bit_count,
+            "scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t");
+
         static constexpr ::std::size_t byte_count = (BitCount + 7) / 8;
         ::std::array<::std::byte, byte_count> m_bits{};
 
@@ -286,8 +297,19 @@ namespace scl
         [[nodiscard]]
         static constexpr size_type ordinal(Enum value)
         {
-            auto const position = static_cast<size_type>(
-                static_cast<::std::underlying_type_t<Enum>>(value));
+            auto const raw = +static_cast<::std::underlying_type_t<Enum>>(value);
+            using raw_type = ::std::remove_const_t<decltype(raw)>;
+            if constexpr (::scl::detail::flags_signed_v<raw_type>)
+            {
+                if (raw < raw_type{0})
+                    ::scl::detail::reject_flag_ordinal();
+            }
+            if constexpr (sizeof(raw_type) > sizeof(size_type))
+            {
+                if (raw > static_cast<raw_type>(::std::numeric_limits<size_type>::max()))
+                    ::scl::detail::reject_flag_ordinal();
+            }
+            auto const position = static_cast<size_type>(raw);
             if (position >= BitCount)
                 ::scl::detail::reject_flag_ordinal();
             return position;
@@ -471,7 +493,8 @@ namespace scl
  * @snippet flags/common/flags_common_example.cpp algebra
  *
  * @tparam Enum     Enumeration whose values the set holds.
- * @tparam BitCount Width of the set, the number of values it can hold, 32 by default.
+ * @tparam BitCount Width of the set, the number of values it can hold, 32 by default; a set whose
+ *                  width is within 6 of the greatest value of `std::size_t` does not compile.
  */
 
 /**

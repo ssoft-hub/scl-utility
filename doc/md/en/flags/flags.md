@@ -97,6 +97,10 @@ namespace scl
 - **Width.** The parameter `BitCount` sets the width of the set, the greatest number of values it
   can hold. The width is 32 by default. For example, a set of the type `scl::flags<permission, 4>`
   can hold the values from `0` to `3`.
+- **Greatest width.** The width cannot exceed the greatest value of `std::size_t` minus 7. When
+  the width is greater, the build fails where the class template is first instantiated with that
+  width, and the message of the error reads
+  `scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t`.
 
 ### Member types
 
