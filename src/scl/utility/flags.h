@@ -18,11 +18,24 @@
 #include <iterator>
 #include <limits>
 #include <type_traits>
+#include <version>
 
 #if SCL_HAS_EXCEPTIONS
 #include <stdexcept>
 #else
 #include <cstdlib>
+#endif
+
+#if defined(__cpp_lib_reflection) || defined(SCL_DOXYGEN)
+#define SCL_HAS_FLAGS_ALL 1
+#else
+#define SCL_HAS_FLAGS_ALL 0
+#endif
+
+#ifdef __cpp_lib_reflection
+#include <meta>
+#include <string_view>
+#include <utility>
 #endif
 
 /**
@@ -48,6 +61,115 @@ namespace scl::detail
         ::std::abort();
 #endif
     }
+
+#if defined(__cpp_lib_reflection) && defined(__cpp_static_assert) && __cpp_static_assert >= 202306L
+    // A width that no set can have: it exceeds flags_max_bit_count.
+    inline constexpr ::std::size_t flags_no_width = ::std::numeric_limits<::std::size_t>::max();
+
+    // An enumeration declared without its list of enumerators has none yet, so both checks pass it.
+    template <typename Enum>
+    consteval bool flags_enumerators_are_non_negative()
+    {
+        using raw_type = decltype(+::std::declval<::std::underlying_type_t<Enum>>());
+        if constexpr (::scl::detail::flags_signed_v<raw_type>)
+        {
+            if (!::std::meta::is_enumerable_type(^^Enum))
+                return true;
+            return ::std::ranges::none_of(
+                ::std::meta::enumerators_of(^^Enum), [](::std::meta::info const enumerator) {
+                return +static_cast<::std::underlying_type_t<Enum>>(::std::meta::extract<Enum>(enumerator)) <
+                    raw_type{0};
+            });
+        }
+        else
+            return true;
+    }
+
+    template <typename Enum>
+    consteval ::std::size_t flags_width_of_enumerators()
+    {
+        if (!::std::meta::is_enumerable_type(^^Enum))
+            return 0;
+        ::std::size_t width = 0;
+        for (::std::meta::info const enumerator : ::std::meta::enumerators_of(^^Enum))
+        {
+            auto const raw = +static_cast<::std::underlying_type_t<Enum>>(
+                ::std::meta::extract<Enum>(enumerator));
+            using raw_type = ::std::remove_const_t<decltype(raw)>;
+            if constexpr (::scl::detail::flags_signed_v<raw_type>)
+            {
+                if (raw < raw_type{0})
+                    continue;
+            }
+            if constexpr (sizeof(raw_type) > sizeof(::std::size_t))
+            {
+                if (raw >= static_cast<raw_type>(::scl::detail::flags_max_bit_count))
+                    return ::scl::detail::flags_no_width;
+            }
+            auto const value = static_cast<::std::size_t>(raw);
+            if (value >= ::scl::detail::flags_max_bit_count)
+                return ::scl::detail::flags_no_width;
+            if (value >= width)
+                width = value + 1;
+        }
+        return width;
+    }
+
+    struct flags_width_message
+    {
+        char text[64]{};
+        ::std::size_t length = 0;
+
+        [[nodiscard]]
+        constexpr char const * data() const noexcept
+        {
+            return text;
+        }
+
+        [[nodiscard]]
+        constexpr ::std::size_t size() const noexcept
+        {
+            return length;
+        }
+    };
+
+    consteval flags_width_message flags_width_message_for(::std::size_t width)
+    {
+        flags_width_message message;
+        if (width == ::scl::detail::flags_no_width)
+        {
+            for (char const character :
+                ::std::string_view{"scl::flags: an enumerator of Enum exceeds every width"})
+                message.text[message.length++] = character;
+            return message;
+        }
+        for (char const character : ::std::string_view{"scl::flags: BitCount must be at least "})
+            message.text[message.length++] = character;
+        char digits[24]{};
+        ::std::size_t count = 0;
+        do
+        {
+            digits[count++] = static_cast<char>('0' + width % 10);
+            width /= 10;
+        } while (width != 0);
+        while (count != 0)
+            message.text[message.length++] = digits[--count];
+        return message;
+    }
+#endif
+
+#ifdef __cpp_lib_reflection
+    template <typename Flags, typename Enum>
+    consteval Flags flags_of_every_enumerator(::std::meta::info const enumeration)
+    {
+        Flags result;
+        if (!::std::meta::is_enumerable_type(enumeration))
+            return result;
+        for (::std::meta::info const enumerator : ::std::meta::enumerators_of(enumeration))
+            result |= ::std::meta::extract<Enum>(enumerator); // cppcheck-suppress useStlAlgorithm
+        return result;
+    }
+#endif
 } // namespace scl::detail
 
 namespace scl
@@ -71,6 +193,15 @@ namespace scl
             BitCount <= ::scl::detail::flags_max_bit_count,
             "scl::flags: BitCount leaves no room to round up to whole bytes in std::size_t");
 
+#if defined(__cpp_lib_reflection) && defined(__cpp_static_assert) && __cpp_static_assert >= 202306L
+        static_assert(
+            ::scl::detail::flags_enumerators_are_non_negative<Enum>(),
+            "scl::flags: an enumerator of Enum has a negative value");
+        static_assert(
+            ::scl::detail::flags_width_of_enumerators<Enum>() <= BitCount,
+            ::scl::detail::flags_width_message_for(::scl::detail::flags_width_of_enumerators<Enum>()));
+#endif
+
         static constexpr ::std::size_t byte_count = (BitCount + 7) / 8;
         ::std::array<::std::byte, byte_count> m_bits{};
 
@@ -80,6 +211,15 @@ namespace scl
         {
             return BitCount;
         }
+
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]]
+        static constexpr flags all() noexcept
+        {
+            static_assert(::std::meta::is_enumerable_type(^^Enum), "scl::flags: all() needs the enumerators of Enum");
+            return ::scl::detail::flags_of_every_enumerator<flags, Enum>(^^Enum);
+        }
+#endif
 
         constexpr flags() noexcept = default;
 
@@ -97,6 +237,12 @@ namespace scl
 
         [[nodiscard]]
         constexpr bool operator[](Enum value) const
+        {
+            return has_bit(ordinal(value));
+        }
+
+        [[nodiscard]]
+        constexpr bool contains(Enum value) const
         {
             return has_bit(ordinal(value));
         }
@@ -152,6 +298,12 @@ namespace scl
         constexpr bool none() const noexcept
         {
             return !any();
+        }
+
+        [[nodiscard]]
+        constexpr bool empty() const noexcept
+        {
+            return none();
         }
 
         [[nodiscard]]
@@ -220,6 +372,14 @@ namespace scl
             return *this - flags{value};
         }
 
+#if SCL_HAS_FLAGS_ALL
+        [[nodiscard]]
+        constexpr flags operator~() const noexcept
+        {
+            return all() - *this;
+        }
+#endif
+
         constexpr flags & operator|=(flags const & other) noexcept { return *this = *this | other; }
 
         constexpr flags & operator&=(flags const & other) noexcept { return *this = *this & other; }
@@ -235,6 +395,8 @@ namespace scl
         constexpr flags & operator-=(flags const & other) noexcept { return *this = *this - other; }
 
         constexpr flags & operator-=(Enum value) { return *this = *this - value; }
+
+        constexpr void clear() noexcept { m_bits = {}; }
 
         [[nodiscard]]
         constexpr size_type size() const noexcept
@@ -457,16 +619,27 @@ namespace scl
  * two. The set can hold `BitCount` values, and every member is `constexpr`, so a set is built,
  * combined and iterated both at run time and in constant evaluation.
  *
- * The value of an enumerator is in range when it is not negative and is less than `BitCount`.
+ * The value of an enumerator is in range when it is not negative and is less than `BitCount`,
+ * and the contract requires every enumerator of `Enum` to have a value in range. With a compiler
+ * and a standard library that support the static reflection of C++26, the requirement is checked
+ * where the class template is first instantiated with that enumeration and that width, and
+ * the message of the error gives the cause: a negative value, the width the enumerators need, or
+ * a value that no set can be wide enough to hold. Only the enumerators declared before that point
+ * are checked, so the enumerators of an enumeration declared there as `enum class E : int;` and
+ * defined later are not checked. The requirement is not checked without static reflection.
+ * The check adds no data member and no step at run time, so the layout of the set is the same with
+ * and without it. A value without an enumerator, such as the result of a cast, is accepted when it
+ * is in range.
+ *
  * Every member function and every operator that receives a value out of range rejects it instead
  * of answering as if the set did not hold it, and the member functions `all_of`, `any_of` and
  * `none_of` check every given value, even where an earlier value already decides the answer.
- * An enumerator added to the enumeration beyond the width of the set is therefore reported where
- * a program first passes it to a set. Such a call does not compile in constant evaluation, so
- * the build fails as soon as such an enumerator joins a `constexpr` set of all the values, such as
- * the one the example below declares. It throws `std::out_of_range` at run time, and it ends
- * the program through `std::abort()` where @ref SCL_HAS_EXCEPTIONS is `0`. The exceptions
- * the members below list describe the build with exceptions.
+ * A call that receives a value out of range does not compile in constant evaluation. It throws
+ * `std::out_of_range` at run time, and it ends the program through `std::abort()` where
+ * @ref SCL_HAS_EXCEPTIONS is `0`. The exceptions the members below list describe the build with
+ * exceptions. A `constexpr` set of all the values, such as the one the example below declares,
+ * makes the build fail as soon as an enumerator beyond the width is added to it, with a compiler
+ * without static reflection as well.
  *
  * A set is written `scl::flags<Enum>{A, B}` for a scoped and for an unscoped enumeration alike.
  * `Enum` cannot be deduced from the arguments, so the type has to be spelled out. The expression
@@ -477,11 +650,13 @@ namespace scl
  * value converts to a set implicitly, so a function that takes a set accepts one value as well.
  *
  * Union, intersection, symmetric difference and difference yield only values that one of their
- * operands holds, and the set has no complement, since a complement needs the set of all
- * the values, while the type carries only its width and nothing about the enumerators, and
- * an enumeration may declare fewer enumerators than `BitCount` or leave gaps between their values.
- * The difference of a set of all the values the caller names and the set at hand gives
- * the complement instead.
+ * operands holds. The static member function `all()` returns the set of the values of every
+ * enumerator of `Enum`, and the operator `~` returns the complement of a set within it. Both are
+ * declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`, since the enumerators cannot be
+ * listed without static reflection. Without them, the difference of a set of all the values the
+ * caller names and the set at hand gives the complement. A complement over the width would yield
+ * values without enumerators where an enumeration declares fewer enumerators than `BitCount` or
+ * leaves gaps between their values, so the set has no such complement.
  *
  * A set is a bidirectional range of the values it holds, and iteration yields them as `Enum` in
  * ascending order of their values, so the set works with the views and the algorithms of
@@ -492,7 +667,8 @@ namespace scl
  * @snippet flags/common/flags_common_example.cpp membership
  * @snippet flags/common/flags_common_example.cpp algebra
  *
- * @tparam Enum     Enumeration whose values the set holds.
+ * @tparam Enum     Enumeration whose values the set holds; every enumerator must have a value from
+ *                  `0` to `BitCount - 1`.
  * @tparam BitCount Width of the set, the number of values it can hold, 32 by default; a set whose
  *                  width is within 6 of the greatest value of `std::size_t` does not compile.
  */
@@ -546,6 +722,18 @@ namespace scl
  */
 
 /**
+ * @fn scl::flags::all()
+ * @brief Returns the set of the values of every enumerator of `Enum`.
+ *
+ * The function is declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`. Enumerators of
+ * equal value share one bit, and a value without an enumerator is not in the result. A program
+ * should define `Enum` with its list of enumerators before the first call. When the translation
+ * unit holds only a declaration of `Enum` without that list, the call does not compile.
+ *
+ * @return The set of the values of every enumerator of `Enum`.
+ */
+
+/**
  * @fn scl::flags::flags()
  * @brief Constructs an empty set.
  *
@@ -579,6 +767,15 @@ namespace scl
 /**
  * @fn scl::flags::operator[](Enum value) const
  * @brief Tells whether the set holds a value.
+ * @param value Value to look for.
+ * @return `true` if the set holds @p value.
+ * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
+ *                           compile.
+ */
+
+/**
+ * @fn scl::flags::contains(Enum value) const
+ * @brief Tells whether the set holds a value, as `operator[]` does.
  * @param value Value to look for.
  * @return `true` if the set holds @p value.
  * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
@@ -645,6 +842,12 @@ namespace scl
 /**
  * @fn scl::flags::none() const
  * @brief Tells whether the set holds no value.
+ * @return `true` if the set is empty.
+ */
+
+/**
+ * @fn scl::flags::empty() const
+ * @brief Tells whether the set holds no value, as `none()` does.
  * @return `true` if the set is empty.
  */
 
@@ -723,6 +926,16 @@ namespace scl
  */
 
 /**
+ * @fn scl::flags::operator~() const
+ * @brief Returns the complement of the set within the values of the enumerators of `Enum`.
+ *
+ * The operator is declared only if the macro ::SCL_HAS_FLAGS_ALL expands to `1`. The result is
+ * `all() - *this`, so it holds no value without an enumerator.
+ *
+ * @return The values of the enumerators of `Enum` that the set does not hold.
+ */
+
+/**
  * @fn scl::flags::operator|=(flags const & other)
  * @brief Adds the values of another set to this one.
  * @param other Set whose values to add.
@@ -784,6 +997,11 @@ namespace scl
  * @return This set.
  * @throws std::out_of_range If @p value is out of range; in constant evaluation the call does not
  *                           compile.
+ */
+
+/**
+ * @fn scl::flags::clear()
+ * @brief Removes every value from the set.
  */
 
 /**
@@ -936,4 +1154,16 @@ namespace scl
  *
  * @param other Iterator to compare with.
  * @return `true` if both iterators stand at the same value.
+ */
+
+/**
+ * @def SCL_HAS_FLAGS_ALL
+ * @brief Whether ::scl::flags declares the static member function `all()` and the operator `~`.
+ * @ingroup scl_utility_flags
+ *
+ * The macro expands to `1` if the compiler and the standard library support the static reflection
+ * of C++26 (the macro `__cpp_lib_reflection` is defined), since only reflection lists
+ * the enumerators of an enumeration. Otherwise the macro expands to `0`, and neither
+ * ::scl::flags::all() nor ::scl::flags::operator~() is declared. The macro is always defined, so
+ * a program tests it with `#if`.
  */

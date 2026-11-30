@@ -321,18 +321,20 @@ and `example/quick_start/<group>/` holds the programs `README.md` quotes.
 - A contributor writing a `*_compile_fail.cpp` source must put on a line
   `// expect: <regular expression>` a pattern of the message the build stops with; the test passes
   only where the build stops and its output matches the pattern. A line `// options: <flags>` adds
-  compiler flags, and a line `// requires: <compiler>` limits the source to the compilers its
-  value names:
+  compiler flags, and a line `// requires: <condition>` limits the source to the builds its value
+  names:
 
-  | Value | Compilers |
+  | Value | Builds |
   |---|---|
   | `msvc_abi` | MSVC, clang-cl and Clang for the MSVC ABI |
   | `msvc` | MSVC other than clang-cl |
   | `clang` | Clang, clang-cl included |
   | `gcc` | GCC |
   | `gnu` | GCC and Clang, clang-cl included |
+  | `reflection` | a compiler and a standard library with the static reflection of C++26 and a `static_assert` message computed in constant evaluation |
 
-  A source with no such line is built on every compiler.
+  A source with no such line is built in every build. The condition `reflection` is decided at
+  the first configure of a build tree and kept in its cache.
 
 - A contributor writing a `*_shared.cpp` library must export the symbols the tests use, in
   the way the platform requires: `__declspec(dllexport)` on Windows, for one.

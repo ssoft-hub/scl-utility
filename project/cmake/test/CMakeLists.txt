@@ -3,7 +3,7 @@ get_filename_component(SCL_UTILITY_TEST_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../
 if (EXISTS "${SCL_UTILITY_TEST_DIR}")
     file(GLOB SCL_UTILITY_TEST_SUBDIRS LIST_DIRECTORIES true "${SCL_UTILITY_TEST_DIR}/*")
 
-    set(compile_fail_requires_values msvc_abi msvc clang gcc gnu)
+    set(compile_fail_requires_values msvc_abi msvc clang gcc gnu reflection)
     set(compile_fail_requires_met "")
     if (MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
         list(APPEND compile_fail_requires_met msvc_abi)
@@ -14,6 +14,19 @@ if (EXISTS "${SCL_UTILITY_TEST_DIR}")
         list(APPEND compile_fail_requires_met clang gnu)
     elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         list(APPEND compile_fail_requires_met gcc gnu)
+    endif()
+    # The C++26 checks of the headers need static reflection and a static_assert message computed in
+    # constant evaluation.
+    include(CheckCXXSourceCompiles)
+    check_cxx_source_compiles([[
+        #include <version>
+        #if !defined(__cpp_lib_reflection) || !defined(__cpp_static_assert) || __cpp_static_assert < 202306L
+        #error "no static reflection"
+        #endif
+        int main() {}
+    ]] SCL_UTILITY_HAS_REFLECTION)
+    if (SCL_UTILITY_HAS_REFLECTION)
+        list(APPEND compile_fail_requires_met reflection)
     endif()
 
     foreach(subdir IN LISTS SCL_UTILITY_TEST_SUBDIRS)
@@ -47,7 +60,7 @@ if (EXISTS "${SCL_UTILITY_TEST_DIR}")
                     message(FATAL_ERROR "${src} has no line `// expect: <regular expression>`")
                 endif()
                 if (requires AND NOT requires IN_LIST compile_fail_requires_values)
-                    message(FATAL_ERROR "${src} requires an unknown compiler: ${requires}")
+                    message(FATAL_ERROR "${src} requires an unknown condition: ${requires}")
                 elseif (requires AND NOT requires IN_LIST compile_fail_requires_met)
                     continue()
                 endif()
