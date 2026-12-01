@@ -8,8 +8,10 @@
 
 #include <scl/utility/hash/concepts.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 
 #include "detail/base.h"
@@ -46,11 +48,94 @@ namespace scl::hash
         noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
 #endif
     {
-        for (::std::ranges::range_value_t<Range> const c :
-            ::scl::hash::detail::read_only(::std::forward<Range>(range)))
-            // cppcheck-suppress useStlAlgorithm
-            h = ::scl::hash::detail::as_byte(c) + (h << 6) + (h << 16) - h;
-        return h;
+        auto && source = ::scl::hash::detail::read_only(::std::forward<Range>(range));
+        using source_type = ::std::remove_reference_t<decltype(source)>;
+
+        // A step multiplies by 65599 and adds a byte, both modulo 2 to the power 64, so 4 steps
+        // give h * 65599^4 plus a sum of the 4 bytes by lower powers, which does not depend on h.
+        constexpr ::std::uint64_t p1 = 65599ull;
+        constexpr ::std::uint64_t p2 = p1 * p1;
+        constexpr ::std::uint64_t p3 = p2 * p1;
+        constexpr ::std::uint64_t p4 = p3 * p1;
+
+        if constexpr (::scl::hash::detail::concepts::nothrow_contiguous<source_type>)
+        {
+            auto const * const bytes = ::std::ranges::data(source);
+            auto const length = static_cast<::std::size_t>(::std::ranges::size(source));
+            ::std::size_t i = 0;
+            // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic): contiguous range
+#if defined(_MSC_VER) && !defined(__clang__)
+            // With MSVC no other measured loop is faster at every length.
+            for (; i + 4 <= length; i += 4)
+                h = (h * p4) +
+                    ((::scl::hash::detail::as_byte(bytes[i]) * p3) +
+                        (::scl::hash::detail::as_byte(bytes[i + 1]) * p2) +
+                        (::scl::hash::detail::as_byte(bytes[i + 2]) * p1) +
+                        ::scl::hash::detail::as_byte(bytes[i + 3]));
+            switch (length - i)
+            {
+            case 3:
+                return (h * p3) +
+                    ((::scl::hash::detail::as_byte(bytes[i]) * p2) +
+                        (::scl::hash::detail::as_byte(bytes[i + 1]) * p1) +
+                        ::scl::hash::detail::as_byte(bytes[i + 2]));
+            case 2:
+                return (h * p2) +
+                    ((::scl::hash::detail::as_byte(bytes[i]) * p1) +
+                        ::scl::hash::detail::as_byte(bytes[i + 1]));
+            case 1:
+                return (h * p1) + ::scl::hash::detail::as_byte(bytes[i]);
+            default:
+                return h;
+            }
+#else
+            // With GCC and Clang no other measured loop is faster at every length.
+            for (::std::size_t const head = length % 4; i < head; ++i)
+                h = (h * p1) + ::scl::hash::detail::as_byte(bytes[i]);
+#ifdef __clang__
+            // Clang takes the test of the position, which gives it the faster loop in fold_bytes.
+            for (; i < length; i += 4)
+#else
+            // GCC takes the test of the remaining length, which gives it the faster loop in
+            // fold_bytes.
+            for (; i + 4 <= length; i += 4)
+#endif
+                h = (h * p4) +
+                    ((::scl::hash::detail::as_byte(bytes[i]) * p3) +
+                        (::scl::hash::detail::as_byte(bytes[i + 1]) * p2) +
+                        (::scl::hash::detail::as_byte(bytes[i + 2]) * p1) +
+                        ::scl::hash::detail::as_byte(bytes[i + 3]));
+            return h;
+#endif
+            // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        }
+        else
+        {
+            using element_type = ::std::ranges::range_value_t<Range>;
+            auto position = ::std::ranges::begin(source);
+            auto last = ::std::ranges::end(source);
+            // Only the operator != is required to be noexcept, so the end is tested by it.
+            for (;;)
+            {
+                if (!(position != last))
+                    return h;
+                ::std::uint64_t sum = ::scl::hash::detail::as_byte<element_type>(*position);
+                ++position;
+                if (!(position != last))
+                    return (h * p1) + sum;
+                sum = (sum * p1) + ::scl::hash::detail::as_byte<element_type>(*position);
+                ++position;
+                if (!(position != last))
+                    return (h * p2) + sum;
+                sum = (sum * p1) + ::scl::hash::detail::as_byte<element_type>(*position);
+                ++position;
+                if (!(position != last))
+                    return (h * p3) + sum;
+                sum = (sum * p1) + ::scl::hash::detail::as_byte<element_type>(*position);
+                ++position;
+                h = (h * p4) + sum;
+            }
+        }
     }
 
     /**

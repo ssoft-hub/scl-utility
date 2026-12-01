@@ -46,13 +46,20 @@ namespace scl::hash
         noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
 #endif
     {
-        for (::std::ranges::range_value_t<Range> const c :
-            ::scl::hash::detail::read_only(::std::forward<Range>(range)))
-        {
-            h ^= ::scl::hash::detail::as_byte(c);
-            h *= 1099511628211ull;
-        }
-        return h;
+        auto && source = ::scl::hash::detail::read_only(::std::forward<Range>(range));
+#if defined(__clang__) && defined(_MSC_VER)
+        // With Clang targeting MSVC no other measured loop is faster at every length.
+        constexpr auto loop = ::scl::hash::detail::byte_loop::range;
+#else
+        // With GCC, MSVC and Clang for another target no other measured loop is faster at every
+        // length.
+        constexpr auto loop = ::scl::hash::detail::byte_loop::grouped;
+#endif
+        return ::scl::hash::detail::fold_bytes<loop>(
+            source, h, [](::std::uint64_t value, ::std::uint8_t const byte) noexcept {
+            value ^= byte;
+            return value * 1099511628211ull;
+        });
     }
 
     /**

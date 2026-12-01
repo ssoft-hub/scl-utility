@@ -152,29 +152,23 @@ namespace own_names_adl
         dark = 0x0201
     };
 
-    constexpr ::std::uint64_t fnv1a(::std::array<shade, 2> const &, ::std::uint64_t = 0)
-    {
-        return 0;
-    }
+    /**
+     * A text of the caller's own whose length gives bytes before the groups of four bytes, the
+     * groups, a block of eight bytes and an overlapped tail.
+     */
+    using shade_text = ::std::array<shade, 14>;
 
-    constexpr ::std::uint64_t djb2(::std::array<shade, 2> const &, ::std::uint64_t = 0)
-    {
-        return 0;
-    }
+    constexpr ::std::uint64_t fnv1a(shade_text const &, ::std::uint64_t = 0) { return 0; }
 
-    constexpr ::std::uint64_t sdbm(::std::array<shade, 2> const &, ::std::uint64_t = 0)
-    {
-        return 0;
-    }
+    constexpr ::std::uint64_t djb2(shade_text const &, ::std::uint64_t = 0) { return 0; }
 
-    constexpr ::std::uint32_t jenkins_one_at_a_time(::std::array<shade, 2> const &) { return 0; }
+    constexpr ::std::uint64_t sdbm(shade_text const &, ::std::uint64_t = 0) { return 0; }
 
-    constexpr ::std::uint64_t siphash(::std::array<shade, 2> const &) { return 0; }
+    constexpr ::std::uint32_t jenkins_one_at_a_time(shade_text const &) { return 0; }
 
-    constexpr ::std::uint64_t siphash(::std::array<shade, 2> const &, ::scl::hash::siphash_key)
-    {
-        return 0;
-    }
+    constexpr ::std::uint64_t siphash(shade_text const &) { return 0; }
+
+    constexpr ::std::uint64_t siphash(shade_text const &, ::scl::hash::siphash_key) { return 0; }
 
     constexpr ::std::uint8_t as_byte(shade) { return 0; }
 
@@ -182,18 +176,41 @@ namespace own_names_adl
 
     constexpr int byte_view(::std::vector<wide_shade> const &) { return 0; }
 
-    constexpr int read_only(::std::array<shade, 2> const &) { return 0; }
+    constexpr int read_only(shade_text const &) { return 0; }
 
     constexpr int view_source(::std::vector<wide_shade> const &) { return 0; }
+
+    template <typename Word>
+    constexpr Word load_word(shade const *)
+    {
+        return 0;
+    }
+
+    template <auto Loop, typename Value, typename Step>
+    constexpr Value fold_bytes(shade_text const &, Value, Step)
+    {
+        return 0;
+    }
 } // namespace own_names_adl
 
 namespace
 {
     /**
-     * The text "ab" as a range of an enumeration of the caller's own.
+     * The text "ababababababab" as a range of an enumeration of the caller's own.
      */
-    constexpr ::std::array<own_names_adl::shade, 2> shades{
-        own_names_adl::shade::dark, own_names_adl::shade::light};
+    constexpr own_names_adl::shade_text shades{own_names_adl::shade::dark, own_names_adl::shade::light,
+        own_names_adl::shade::dark, own_names_adl::shade::light, own_names_adl::shade::dark,
+        own_names_adl::shade::light, own_names_adl::shade::dark, own_names_adl::shade::light,
+        own_names_adl::shade::dark, own_names_adl::shade::light, own_names_adl::shade::dark,
+        own_names_adl::shade::light, own_names_adl::shade::dark, own_names_adl::shade::light};
+
+    /**
+     * The text "ababa" as a range of an enumeration of the caller's own, whose length makes SipHash
+     * read its tail as two words of four bytes.
+     */
+    constexpr ::std::array<own_names_adl::shade, 5> short_shades{own_names_adl::shade::dark,
+        own_names_adl::shade::light, own_names_adl::shade::dark, own_names_adl::shade::light,
+        own_names_adl::shade::dark};
 } // namespace
 
 /**
@@ -202,7 +219,7 @@ namespace
  */
 TEST(HashOwnNamesTest, Fnv1aGivesTheValueBesideTheNamesOfTheCaller)
 {
-    EXPECT_EQ(::scl::hash::fnv1a(shades), ::scl::hash::fnv1a(::std::string_view{"ab"}));
+    EXPECT_EQ(::scl::hash::fnv1a(shades), ::scl::hash::fnv1a(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -211,7 +228,7 @@ TEST(HashOwnNamesTest, Fnv1aGivesTheValueBesideTheNamesOfTheCaller)
  */
 TEST(HashOwnNamesTest, Djb2GivesTheValueBesideTheNamesOfTheCaller)
 {
-    EXPECT_EQ(::scl::hash::djb2(shades), ::scl::hash::djb2(::std::string_view{"ab"}));
+    EXPECT_EQ(::scl::hash::djb2(shades), ::scl::hash::djb2(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -220,7 +237,7 @@ TEST(HashOwnNamesTest, Djb2GivesTheValueBesideTheNamesOfTheCaller)
  */
 TEST(HashOwnNamesTest, SdbmGivesTheValueBesideTheNamesOfTheCaller)
 {
-    EXPECT_EQ(::scl::hash::sdbm(shades), ::scl::hash::sdbm(::std::string_view{"ab"}));
+    EXPECT_EQ(::scl::hash::sdbm(shades), ::scl::hash::sdbm(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -231,16 +248,27 @@ TEST(HashOwnNamesTest, JenkinsOneAtATimeGivesTheValueBesideTheNamesOfTheCaller)
 {
     EXPECT_EQ(
         ::scl::hash::jenkins_one_at_a_time(shades),
-        ::scl::hash::jenkins_one_at_a_time(::std::string_view{"ab"}));
+        ::scl::hash::jenkins_one_at_a_time(::std::string_view{"ababababababab"}));
 }
 
 /**
  * @test The function template scl::hash::siphash gives the value of the bytes of a range of
- *       the caller's own type beside the names of the caller.
+ *       the caller's own type beside the names of the caller, at compile time and at run time.
  */
 TEST(HashOwnNamesTest, SiphashGivesTheValueBesideTheNamesOfTheCaller)
 {
-    EXPECT_EQ(::scl::hash::siphash(shades), ::scl::hash::siphash(::std::string_view{"ab"}));
+    STATIC_EXPECT_EQ(
+        ::scl::hash::siphash(shades), ::scl::hash::siphash(::std::string_view{"ababababababab"}));
+}
+
+/**
+ * @test The function template scl::hash::siphash gives the value of the bytes of a range of
+ *       the caller's own type of five elements beside the names of the caller, at compile time
+ *       and at run time.
+ */
+TEST(HashOwnNamesTest, SiphashGivesTheValueOfFiveElementsBesideTheNamesOfTheCaller)
+{
+    STATIC_EXPECT_EQ(::scl::hash::siphash(short_shades), ::scl::hash::siphash(::std::string_view{"ababa"}));
 }
 
 /**
@@ -264,7 +292,7 @@ TEST(HashOwnNamesTest, KeyGivesTheValueBesideTheNamesOfTheCaller)
 {
     EXPECT_EQ(
         ::scl::hash::key<::scl::hash::fnv1a_hasher>{shades}.value,
-        ::scl::hash::fnv1a(::std::string_view{"ab"}));
+        ::scl::hash::fnv1a(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -275,7 +303,7 @@ TEST(HashOwnNamesTest, AKeyOfDjb2HasherHoldsTheValueBesideTheNamesOfTheCaller)
 {
     EXPECT_EQ(
         ::scl::hash::key<::scl::hash::djb2_hasher>{shades}.value,
-        ::scl::hash::djb2(::std::string_view{"ab"}));
+        ::scl::hash::djb2(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -286,7 +314,7 @@ TEST(HashOwnNamesTest, AKeyOfSdbmHasherHoldsTheValueBesideTheNamesOfTheCaller)
 {
     EXPECT_EQ(
         ::scl::hash::key<::scl::hash::sdbm_hasher>{shades}.value,
-        ::scl::hash::sdbm(::std::string_view{"ab"}));
+        ::scl::hash::sdbm(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -298,7 +326,7 @@ TEST(HashOwnNamesTest, AKeyOfJenkinsOneAtATimeHasherHoldsTheValueBesideTheNamesO
 {
     EXPECT_EQ(
         ::scl::hash::key<::scl::hash::jenkins_one_at_a_time_hasher>{shades}.value,
-        ::scl::hash::jenkins_one_at_a_time(::std::string_view{"ab"}));
+        ::scl::hash::jenkins_one_at_a_time(::std::string_view{"ababababababab"}));
 }
 
 /**
@@ -307,5 +335,5 @@ TEST(HashOwnNamesTest, AKeyOfJenkinsOneAtATimeHasherHoldsTheValueBesideTheNamesO
  */
 TEST(HashOwnNamesTest, AKeyOfSiphashHasherHoldsTheValueBesideTheNamesOfTheCaller)
 {
-    EXPECT_EQ(::scl::hash::key<>{shades}.value, ::scl::hash::siphash(::std::string_view{"ab"}));
+    EXPECT_EQ(::scl::hash::key<>{shades}.value, ::scl::hash::siphash(::std::string_view{"ababababababab"}));
 }

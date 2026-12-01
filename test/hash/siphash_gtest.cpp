@@ -4,7 +4,9 @@
 #include <scl/utility/hash/siphash.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,10 +25,36 @@ using namespace ::std::string_view_literals;
 namespace
 {
     /**
-     * The bytes `0x00` to `0x0e`, the input of the reference vectors of SipHash.
+     * The bytes `0x00` to `0x3f`, the input of the reference vectors of SipHash.
      */
-    constexpr ::std::array<char, 15> reference_input{'\x00', '\x01', '\x02', '\x03', '\x04', '\x05',
-        '\x06', '\x07', '\x08', '\x09', '\x0a', '\x0b', '\x0c', '\x0d', '\x0e'};
+    constexpr auto reference_input = [] {
+        ::std::array<char, 64> bytes{};
+        for (::std::size_t i = 0; i < bytes.size(); ++i)
+            bytes[i] = static_cast<char>(i);
+        return bytes;
+    }();
+
+    /**
+     * The reference values of SipHash-2-4 under its reference key, one for each length of a prefix
+     * of the reference input, from 0 to 63 bytes.
+     */
+    constexpr ::std::array<::std::uint64_t, 64> reference_values{0x726fdb47dd0e0e31ULL,
+        0x74f839c593dc67fdULL, 0x0d6c8009d9a94f5aULL, 0x85676696d7fb7e2dULL, 0xcf2794e0277187b7ULL,
+        0x18765564cd99a68dULL, 0xcbc9466e58fee3ceULL, 0xab0200f58b01d137ULL, 0x93f5f5799a932462ULL,
+        0x9e0082df0ba9e4b0ULL, 0x7a5dbbc594ddb9f3ULL, 0xf4b32f46226bada7ULL, 0x751e8fbc860ee5fbULL,
+        0x14ea5627c0843d90ULL, 0xf723ca908e7af2eeULL, 0xa129ca6149be45e5ULL, 0x3f2acc7f57c29bdbULL,
+        0x699ae9f52cbe4794ULL, 0x4bc1b3f0968dd39cULL, 0xbb6dc91da77961bdULL, 0xbed65cf21aa2ee98ULL,
+        0xd0f2cbb02e3b67c7ULL, 0x93536795e3a33e88ULL, 0xa80c038ccd5ccec8ULL, 0xb8ad50c6f649af94ULL,
+        0xbce192de8a85b8eaULL, 0x17d835b85bbb15f3ULL, 0x2f2e6163076bcfadULL, 0xde4daaaca71dc9a5ULL,
+        0xa6a2506687956571ULL, 0xad87a3535c49ef28ULL, 0x32d892fad841c342ULL, 0x7127512f72f27cceULL,
+        0xa7f32346f95978e3ULL, 0x12e0b01abb051238ULL, 0x15e034d40fa197aeULL, 0x314dffbe0815a3b4ULL,
+        0x027990f029623981ULL, 0xcadcd4e59ef40c4dULL, 0x9abfd8766a33735cULL, 0x0e3ea96b5304a7d0ULL,
+        0xad0c42d6fc585992ULL, 0x187306c89bc215a9ULL, 0xd4a60abcf3792b95ULL, 0xf935451de4f21df2ULL,
+        0xa9538f0419755787ULL, 0xdb9acddff56ca510ULL, 0xd06c98cd5c0975ebULL, 0xe612a3cb9ecba951ULL,
+        0xc766e62cfcadaf96ULL, 0xee64435a9752fe72ULL, 0xa192d576b245165aULL, 0x0a8787bf8ecb74b2ULL,
+        0x81b3e73d20b49b6fULL, 0x7fa8220ba3b2eceaULL, 0x245731c13ca42499ULL, 0xb78dbfaf3a8d83bdULL,
+        0xea1ad565322a1a0bULL, 0x60e61c23a3795013ULL, 0x6606d7e446282b93ULL, 0x6ca4ecb15c5f91e1ULL,
+        0x9f626da15c9625f3ULL, 0xe51b38608ef25f57ULL, 0x958a324ceb064572ULL};
 
     /**
      * Returns the first @p length bytes of the reference input.
@@ -34,6 +62,31 @@ namespace
     constexpr ::std::string_view reference_prefix(::std::size_t const length) noexcept
     {
         return ::std::string_view{reference_input.data(), length};
+    }
+
+    /**
+     * Returns the first @p length bytes of the reference input as a range whose elements do not lie
+     * in one block of memory.
+     */
+    constexpr auto scattered_prefix(::std::size_t const length) noexcept
+    {
+        return reference_prefix(length) | ::std::views::transform([](char const c) noexcept {
+            return c;
+        });
+    }
+
+    /**
+     * Returns the first length from 0 to 63 at which scl::hash::siphash of @p prefix differs from
+     * the reference value, or 64 where no length does.
+     */
+    template <typename Prefix>
+    constexpr ::std::size_t first_length_off_reference(Prefix prefix)
+    {
+        for (::std::size_t length = 0; length < reference_values.size(); ++length)
+            if (::scl::hash::siphash(prefix(length), ::scl::hash::siphash_default_key) !=
+                reference_values[length])
+                return length;
+        return reference_values.size();
     }
 
     /**
@@ -89,28 +142,60 @@ TEST(SipHashTest, SiphashDefaultKeyHoldsTheBytesOfTheReferenceKey)
 
 /**
  * @test The function template scl::hash::siphash gives the reference values of SipHash-2-4 under
- *       its reference key during compilation, for inputs shorter than a block, of one block and
- *       longer than a block.
+ *       its reference key during compilation, for every length from 0 to 63 bytes, both over
+ *       a range whose bytes lie in one block of memory and over one whose bytes do not.
  */
 TEST(SipHashTest, SiphashGivesTheReferenceValuesDuringCompilation)
 {
-    constexpr auto key = ::scl::hash::siphash_default_key;
-    STATIC_EXPECT_EQ(::scl::hash::siphash(reference_prefix(0), key), 0x726fdb47dd0e0e31ULL);
-    STATIC_EXPECT_EQ(::scl::hash::siphash(reference_prefix(1), key), 0x74f839c593dc67fdULL);
-    STATIC_EXPECT_EQ(::scl::hash::siphash(reference_prefix(7), key), 0xab0200f58b01d137ULL);
-    STATIC_EXPECT_EQ(::scl::hash::siphash(reference_prefix(8), key), 0x93f5f5799a932462ULL);
-    STATIC_EXPECT_EQ(::scl::hash::siphash(reference_prefix(15), key), 0xa129ca6149be45e5ULL);
+    STATIC_EXPECT_EQ(first_length_off_reference(reference_prefix), reference_values.size());
+    STATIC_EXPECT_EQ(first_length_off_reference(scattered_prefix), reference_values.size());
 }
 
 /**
  * @test The function template scl::hash::siphash gives the reference values of SipHash-2-4 at run
- *       time.
+ *       time, for every length from 0 to 63 bytes, both over a range whose bytes lie in one block
+ *       of memory and over one whose bytes do not.
  */
 TEST(SipHashTest, SiphashGivesTheReferenceValuesAtRunTime)
 {
     ::std::string const input{reference_input.begin(), reference_input.end()};
-    EXPECT_EQ(::scl::hash::siphash(::std::string_view{input}.substr(0, 8)), 0x93f5f5799a932462ULL);
-    EXPECT_EQ(::scl::hash::siphash(::std::string_view{input}), 0xa129ca6149be45e5ULL);
+    for (::std::size_t length = 0; length < reference_values.size(); ++length)
+    {
+        SCOPED_TRACE(length);
+        ::std::string_view const prefix = ::std::string_view{input}.substr(0, length);
+        EXPECT_EQ(::scl::hash::siphash(prefix), reference_values[length]);
+        EXPECT_EQ(
+            ::scl::hash::siphash(prefix | ::std::views::transform([](char const c) noexcept {
+            return c;
+        })),
+            reference_values[length]);
+    }
+}
+
+/**
+ * @test The function template scl::hash::siphash gives the reference values of SipHash-2-4 at run
+ *       time, for every length from 0 to 63 bytes, over a range whose first byte lies at an odd
+ *       address.
+ */
+TEST(SipHashTest, SiphashGivesTheReferenceValuesFromAnOddAddress)
+{
+    ::std::string const input = "x" + ::std::string{reference_input.begin(), reference_input.end()};
+    for (::std::size_t length = 0; length < reference_values.size(); ++length)
+    {
+        SCOPED_TRACE(length);
+        EXPECT_EQ(::scl::hash::siphash(::std::string_view{input}.substr(1, length)), reference_values[length]);
+    }
+}
+
+/**
+ * @test The function template scl::hash::siphash gives the value of the same bytes for a range of
+ *       volatile bytes that lie in one block of memory.
+ */
+TEST(SipHashTest, SiphashGivesTheValueOfTheSameBytesForVolatileBytes)
+{
+    ::std::string input{reference_input.begin(), reference_input.end()};
+    ::std::span<char volatile> const bytes{input};
+    EXPECT_EQ(::scl::hash::siphash(bytes), ::scl::hash::siphash(::std::string_view{input}));
 }
 
 /**

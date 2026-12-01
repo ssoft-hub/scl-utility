@@ -6,12 +6,14 @@
  * @ingroup scl_utility_hash
  */
 
+#include <scl/utility/attribute/inline.h>
 #include <scl/utility/hash/concepts.h>
 
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 
 #include "detail/base.h"
@@ -36,6 +38,20 @@ namespace scl::hash
 
     namespace detail
     {
+        /**
+         * @brief Runs one round of SipHash on the state of SipHash-2-4.
+         * @internal
+         * @ingroup scl_utility_hash
+         *
+         * The function is inlined by force, since GCC leaves it a separate function in some
+         * translation units, and the hash then takes several times as long.
+         *
+         * @param v0  First word of the state.
+         * @param v1  Second word of the state.
+         * @param v2  Third word of the state.
+         * @param v3  Fourth word of the state.
+         */
+        SCL_FORCE_INLINE
         constexpr void sip_round(
             ::std::uint64_t & v0, ::std::uint64_t & v1, ::std::uint64_t & v2, ::std::uint64_t & v3) noexcept
         {
@@ -53,6 +69,55 @@ namespace scl::hash
             v1 = ::std::rotl(v1, 17);
             v1 ^= v2;
             v2 = ::std::rotl(v2, 32);
+        }
+
+        /**
+         * @brief Compresses one block of 8 bytes into the state of SipHash-2-4 by 2 rounds.
+         * @internal
+         * @ingroup scl_utility_hash
+         *
+         * @param v0  First word of the state.
+         * @param v1  Second word of the state.
+         * @param v2  Third word of the state.
+         * @param v3  Fourth word of the state.
+         * @param m   Block, the least significant byte first.
+         */
+        constexpr void sip_compress(
+            ::std::uint64_t & v0, ::std::uint64_t & v1, ::std::uint64_t & v2, ::std::uint64_t & v3,
+            ::std::uint64_t const m) noexcept
+        {
+            v3 ^= m;
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            v0 ^= m;
+        }
+
+        /**
+         * @brief Compresses the last block, which holds the length of the input modulo 256 in its
+         *        last byte, runs 4 rounds of finalisation and returns the hash value.
+         * @internal
+         * @ingroup scl_utility_hash
+         *
+         * @param v0      First word of the state.
+         * @param v1      Second word of the state.
+         * @param v2      Third word of the state.
+         * @param v3      Fourth word of the state.
+         * @param m       Bytes after the last whole block, the least significant byte first.
+         * @param length  Length of the input in bytes.
+         * @return The hash value.
+         */
+        [[nodiscard]]
+        constexpr ::std::uint64_t sip_finish(
+            ::std::uint64_t v0, ::std::uint64_t v1, ::std::uint64_t v2, ::std::uint64_t v3,
+            ::std::uint64_t const m, ::std::size_t const length) noexcept
+        {
+            ::scl::hash::detail::sip_compress(v0, v1, v2, v3, m | (::std::uint64_t{length & 0xffU} << 56));
+            v2 ^= 0xffull;
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            ::scl::hash::detail::sip_round(v0, v1, v2, v3);
+            return v0 ^ v1 ^ v2 ^ v3;
         }
     } // namespace detail
 
@@ -98,42 +163,68 @@ namespace scl::hash
         ::std::uint64_t v2 = key.k0 ^ 0x6c7967656e657261ull;
         ::std::uint64_t v3 = key.k1 ^ 0x7465646279746573ull;
 
-        ::std::uint64_t m = 0;
-        ::std::size_t len = 0;
-        int shift = 0;
+        auto && source = ::scl::hash::detail::read_only(::std::forward<Range>(range));
+        using source_type = ::std::remove_reference_t<decltype(source)>;
 
-        for (::std::ranges::range_value_t<Range> const c :
-            ::scl::hash::detail::read_only(::std::forward<Range>(range)))
+        if constexpr (::scl::hash::detail::concepts::nothrow_contiguous<source_type>)
         {
-            m |= static_cast<::std::uint64_t>(::scl::hash::detail::as_byte(c)) << shift;
-            shift += 8;
-            ++len;
+            auto const * const bytes = ::std::ranges::data(source);
+            auto const length = static_cast<::std::size_t>(::std::ranges::size(source));
+            // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic): contiguous range
+            ::std::size_t const whole = length - (length % 8);
+            for (::std::size_t i = 0; i < whole; i += 8)
+                ::scl::hash::detail::sip_compress(
+                    v0, v1, v2, v3, ::scl::hash::detail::load_word<::std::uint64_t>(bytes + i));
 
-            if (shift == 64)
+            // The bytes after the last whole block are read by loads that may overlap, and a byte
+            // read twice is shifted out or lands on its own bits.
+            ::std::size_t const rest = length % 8;
+            ::std::uint64_t m = 0;
+            if (length >= 8)
             {
-                v3 ^= m;
-                ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-                ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-                v0 ^= m;
-                m = 0;
-                shift = 0;
+                if (rest != 0)
+                    m = ::scl::hash::detail::load_word<::std::uint64_t>(bytes + length - 8) >>
+                        (64 - (8 * rest));
+            }
+            else if (length >= 4)
+            {
+                m = static_cast<::std::uint64_t>(::scl::hash::detail::load_word<::std::uint32_t>(bytes)) |
+                    (static_cast<::std::uint64_t>(
+                         ::scl::hash::detail::load_word<::std::uint32_t>(bytes + length - 4))
+                        << (8 * (length - 4)));
+            }
+            else if (length != 0)
+            {
+                ::std::size_t const middle = length / 2;
+                m = static_cast<::std::uint64_t>(::scl::hash::detail::as_byte(bytes[0])) |
+                    (static_cast<::std::uint64_t>(::scl::hash::detail::as_byte(bytes[middle])) << (8 * middle)) |
+                    (static_cast<::std::uint64_t>(::scl::hash::detail::as_byte(bytes[length - 1]))
+                        << (8 * (length - 1)));
+            }
+            // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            return ::scl::hash::detail::sip_finish(v0, v1, v2, v3, m, length);
+        }
+        else
+        {
+            auto position = ::std::ranges::begin(source);
+            auto last = ::std::ranges::end(source);
+            ::std::size_t length = 0;
+            for (;;)
+            {
+                ::std::uint64_t block = 0;
+                int shift = 0;
+                for (; shift < 64 && position != last; shift += 8)
+                {
+                    ::std::ranges::range_value_t<Range> const c = *position;
+                    block |= static_cast<::std::uint64_t>(::scl::hash::detail::as_byte(c)) << shift;
+                    ++position;
+                }
+                length += static_cast<::std::size_t>(shift / 8);
+                if (shift < 64)
+                    return ::scl::hash::detail::sip_finish(v0, v1, v2, v3, block, length);
+                ::scl::hash::detail::sip_compress(v0, v1, v2, v3, block);
             }
         }
-
-        // The last byte of the last block holds the length of the input modulo 256.
-        m |= static_cast<::std::uint64_t>(len & 0xffull) << 56;
-        v3 ^= m;
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-        v0 ^= m;
-
-        v2 ^= 0xffull;
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
-
-        return v0 ^ v1 ^ v2 ^ v3;
     }
 
     /**
