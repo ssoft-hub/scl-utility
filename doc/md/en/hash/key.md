@@ -278,5 +278,5 @@ one template argument, whatever bytes they were built from.
 
 ---
 
-Previous: [SipHash-2-4](siphash.md) | [Back to the group](index.md) |
-[Back to the main page](../Main.md)
+Previous: [SipHash-2-4 hash function](siphash.md) | Next: [Hash Benchmarks](benchmark.md) |
+[Back to the group](index.md) | [Back to the main page](../Main.md)
