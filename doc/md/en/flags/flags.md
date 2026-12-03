@@ -15,6 +15,7 @@ compile time.
 namespace scl
 {
     template <::scl::concepts::enum_type Enum, ::std::size_t BitCount = 32>
+        requires(::std::same_as<Enum, ::std::remove_cv_t<Enum>>)
     class flags
     {
     public:
@@ -105,14 +106,16 @@ namespace scl
 ### Template parameters
 
 - **Enumeration.** The parameter `Enum` is constrained by the concept
-  [`scl::concepts::enum_type`](../concepts/type_category.md), so it takes a scoped or an unscoped
-  enumeration. A set uses only the numeric values of the type `Enum`, so the behaviour of the set
-  does not depend on the kind of the enumeration.
+  [`scl::concepts::enum_type`](../concepts/type_category.md), so a scoped and an unscoped
+  enumeration are both accepted. The type `Enum` must carry neither `const` nor `volatile`, so
+  a program that names a type such as `scl::flags<permission const>` does not compile. A set uses
+  only the numeric values of the type `Enum`, so the behaviour of the set does not depend on
+  the kind of the enumeration.
 - **Width.** The parameter `BitCount` sets the width of the set, the greatest number of values it
   can hold. The width is 32 by default. For example, a set of the type `scl::flags<permission, 4>`
-  can hold the values from `0` to `3`. The width may be 0. Such a set holds no value, so the member
-  function `any()` returns `false`, the member function `none()` returns `true`, and the member
-  function `size()` returns 0.
+  can hold the values from `0` to `3`. For an enumeration without enumerators, the width may be 0.
+  Such a set holds no value, so the member function `any()` returns `false`, the member function
+  `none()` returns `true`, and the member function `size()` returns 0.
 - **Greatest width.** The width cannot exceed the greatest value of `std::size_t` minus 63. When
   the width is greater, the build fails where the class template is first instantiated with that
   width, and the message of the error reads
@@ -138,11 +141,12 @@ namespace scl
 
 - **Range of the enumerators.** The value of every enumerator of `Enum` must lie in the range from
   `0` to `BitCount - 1`. For example, an enumerator `invalid = -1` breaks the requirement at any
-  width, and an enumerator `count` whose value is the number of the other enumerators breaks it when
-  the width of the set equals the value of `count`.
+  width, and an enumerator `count` whose value is the number of the other enumerators breaks it at
+  every width not greater than the value of `count`.
 - **Check at compile time.** The requirement is checked at compile time when the compiler and
-  the standard library support the static reflection of C++26. A program that breaks the requirement
-  then fails to build, and the message of the error gives the cause:
+  the standard library support the static reflection of C++26 and the compiler supports the message
+  of `static_assert` computed in constant evaluation. A program that breaks the requirement then
+  fails to build, and the message of the error gives the cause:
 
   | Message | Cause |
   |---|---|
@@ -153,12 +157,13 @@ namespace scl
 - **Point of the check.** The check runs where the class template is first instantiated with that
   enumeration and that width, for example where an object of the set type is first created, and
   covers only the enumerators declared before that point. The alias declaration
-  `using permissions = scl::flags<permission>;` is not such a point, since it does not instantiate
-  the template. When the enumeration is declared at the point of instantiation without its list of
-  enumerators, as in `enum class E : int;`, the enumerators of its later definition are not checked.
-- **Without reflection.** Without static reflection the requirement is not checked, so an enumerator
-  out of range is detected only by a call that receives it. Such an enumerator can be detected at
-  compile time as well, as described below in the item "Set of all the values".
+  `using permissions = scl::flags<permission>;` is not such a point, since the template is not
+  instantiated there. When the enumeration is declared at the point of instantiation without its
+  list of enumerators, as in `enum class E : int;`, the enumerators of its later definition are not
+  checked.
+- **Without the check.** Unless both features are supported, the requirement is not checked, so
+  an enumerator out of range is detected only by a call that receives it. Such an enumerator can be
+  detected at compile time as well, as described below in the item "Set of all the values".
 - **Same layout.** The check adds no data and no step at run time, so a set has the same layout with
   and without the check.
 
@@ -208,7 +213,7 @@ The member types of a set name these types:
 
   | Where the call runs | Outcome |
   |---|---|
-  | in constant evaluation | the call does not compile |
+  | in constant evaluation | the call is not a constant expression, so a program that makes such a call where a constant expression is required, for example in the initializer of a `constexpr` variable, does not compile |
   | at run time | the call throws `std::out_of_range` |
   | at run time, when [`SCL_HAS_EXCEPTIONS`](../preprocessor/exceptions.md) is `0` | the call ends the program through `std::abort()` |
 
@@ -217,10 +222,10 @@ The member types of a set name these types:
   the result.
 - **Source of the value.** A value out of range comes, for example, from a `static_cast` or from
   an enumerator that breaks the requirement on the enumeration and was not checked at compile time.
-- **Set of all the values.** Even without static reflection, a new enumerator out of range can be
-  detected at compile time when a set of all the values of the enumeration is declared `constexpr`
-  beside the enumeration and every new enumerator is added to that set. The build then fails as soon
-  as an enumerator out of range is added to the set. The constant `all_permissions` in the examples
+- **Set of all the values.** Even without the check, a new enumerator out of range can be detected
+  at compile time when a set of all the values of the enumeration is declared `constexpr` beside
+  the enumeration and every new enumerator is added to that set. The build then fails as soon as
+  an enumerator out of range is added to the set. The constant `all_permissions` in the examples
   below is declared this way.
 
 ### Construction
@@ -274,7 +279,7 @@ The queries on a set `set` return these results:
 - **All the values of the enumeration.** The static member function `all()` returns the set of
   the values of every enumerator of `Enum`. Enumerators of equal value share one bit, and a value
   without an enumerator is not in the result. So the call `set.all_of(set.all())` returns `true`
-  exactly when the set `set` holds all the values of the enumeration.
+  exactly when the set `set` holds the values of all the enumerators.
 - **Defining the enumeration.** A program should define the enumeration with its list of enumerators
   before the first call to `all()`. When the translation unit holds only a declaration of
   the enumeration without that list, as in `enum class E : int;`, the call `all()` does not compile.
@@ -293,14 +298,16 @@ The operators on the sets `a` and `b` return these sets:
 | `a - b` | the difference |
 | `~a` | the complement, when the macro `SCL_HAS_FLAGS_ALL` expands to `1` |
 
-- **Value as the right operand.** The right operand can be one value of the type `Enum`. It counts
-  as a set of that one value, so a value out of range is rejected.
+- **Value as the right operand.** The right operand can be one value of the type `Enum`, and it
+  counts as a set of that one value. A value out of range in the right operand is rejected, as
+  described above in the section "Value out of range".
 - **Left operand.** The operators are declared as member functions, so the left operand must be
   a set. For example, the expression `permission::write | set` does not compile.
 - **Complement.** The expression `~set` returns the values of the enumerators that the set `set`
   does not hold, that is, the difference `set.all() - set`. So the complement holds no value without
   an enumerator, even when the enumerators are fewer than `BitCount` or leave gaps between their
-  values. So for a set `set` that holds a value without an enumerator, `~~set` differs from `set`.
+  values. For example, for a set `set` that holds a value without an enumerator, `~~set` differs
+  from `set`.
 - **Without the operator `~`.** When the macro `SCL_HAS_FLAGS_ALL` expands to `0`, a program should
   compute the complement of a set `set` as the difference `every - set`, where `every` is a set of
   all the values the program declares.
@@ -332,12 +339,14 @@ The operators on the sets `a` and `b` return these sets:
   types `iterator_concept` and `iterator_category` name `std::bidirectional_iterator_tag`. So
   a function that reads the category of an iterator, such as `std::prev`, moves this iterator
   backward correctly.
-- **Reference to `*it`.** The member type `iterator_category` places the iterator in the category
-  Cpp17BidirectionalIterator, whose requirements the standard sets apart from the concepts. Those
-  requirements demand that the dereference return a reference, while the dereference of this
-  iterator returns a value. So the iterator should not be passed to an algorithm that keeps
-  a reference or a pointer to `*it`.
-- **Validity.** Any change of the set invalidates all the iterators of that set.
+- **Reference to `*it`.** Through the member type `iterator_category` the iterator is placed in
+  the category Cpp17BidirectionalIterator, whose requirements the standard sets apart from
+  the concepts. Those requirements demand that the dereference return a reference, while
+  the dereference of this iterator returns a value. So the iterator should not be passed to
+  an algorithm that keeps a reference or a pointer to `*it`.
+- **Validity.** Any change of the set invalidates all the iterators of that set, since an iterator
+  may then stand at a value the set no longer holds. The end of the lifetime of the set invalidates
+  them as well, since an iterator keeps a pointer to its set.
 - **Default iterator.** An iterator built by the default constructor belongs to no set. Such
   an iterator can only be compared with another such iterator, copied, assigned and destroyed.
 

@@ -1,7 +1,9 @@
 # Замеры группы Runtime
 
 - Набор замеров: `benchmark/runtime/`
-- Настройка: `cmake --preset <preset> -DSCL_BUILD_BENCHMARKS=ON`
+- Настройка: каталог `project/cmake/benchmark` модуля, добавленный в дерево сборки
+  после `project/cmake`; для замера времени нужны переменная `BENCHMARK_FOUND` и цель
+  `benchmark::benchmark_main`
 - Цель замера времени: `utility_runtime_gbench`
 - Цель замера размера: `utility_runtime_size`
 
@@ -310,9 +312,9 @@ Clang и GCC 16.0.1 сами эту функцию не встраивают, а
 
 ## Размер кода
 
-Размер `.text` у `runtime_size.cpp`, `arm-none-eabi-g++` 13.2.1, Cortex-M4, `-Os`, без RTTI
-и без исключений, как при сборке пресетом `arm-none-eabi`. Без RTTI собирается только `enum_string`,
-в двух местах вызова:
+Размер `.text` у `runtime_size.cpp`, `arm-none-eabi-g++` 13.2.1, Cortex-M4, `-Os`
+с `-mcpu=cortex-m4 -mthumb -ffunction-sections -fdata-sections`, без RTTI и без исключений.
+Без RTTI собирается только `enum_string`, в двух местах вызова:
 
 | Сборка | байт |
 |---|---|

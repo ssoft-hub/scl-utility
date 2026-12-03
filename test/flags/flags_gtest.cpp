@@ -295,6 +295,18 @@ TEST(FlagsEnum, AcceptsAnUnscopedEnumeration) { STATIC_EXPECT_TRUE(flags_over<pl
 
 TEST(FlagsEnum, RejectsAnIntegerType) { STATIC_EXPECT_FALSE(flags_over<int>); }
 
+TEST(FlagsEnum, RejectsAConstEnumeration) { STATIC_EXPECT_FALSE(flags_over<flag_number const>); }
+
+TEST(FlagsEnum, RejectsAVolatileEnumeration)
+{
+    STATIC_EXPECT_FALSE(flags_over<flag_number volatile>);
+}
+
+TEST(FlagsEnum, RejectsAConstVolatileEnumeration)
+{
+    STATIC_EXPECT_FALSE(flags_over<flag_number const volatile>);
+}
+
 TEST(FlagsCapacity, ReturnsThirtyTwoForTheDefaultWidth)
 {
     STATIC_EXPECT_EQ(flag_numbers::capacity(), 32u);
@@ -1985,6 +1997,15 @@ TEST(FlagsConstIterator, PostIncrementReturnsThePreviousPosition)
     EXPECT_EQ(*it, flag_number::Three);
 }
 
+TEST(FlagsConstIterator, PostIncrementResultMayBeDiscarded)
+{
+    flag_numbers const held{flag_number::One, flag_number::Three};
+    auto it = held.begin();
+
+    it++;
+    EXPECT_EQ(*it, flag_number::Three);
+}
+
 TEST(FlagsConstIterator, PreDecrementMovesToThePreviousValue)
 {
     flag_numbers const held{flag_number::One, flag_number::Three};
@@ -1999,6 +2020,15 @@ TEST(FlagsConstIterator, PostDecrementReturnsThePreviousPosition)
     auto it = ::std::next(held.begin());
 
     EXPECT_EQ(*it--, flag_number::Three);
+    EXPECT_EQ(*it, flag_number::One);
+}
+
+TEST(FlagsConstIterator, PostDecrementResultMayBeDiscarded)
+{
+    flag_numbers const held{flag_number::One, flag_number::Three};
+    auto it = ::std::next(held.begin());
+
+    it--;
     EXPECT_EQ(*it, flag_number::One);
 }
 

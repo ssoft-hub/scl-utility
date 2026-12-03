@@ -1,7 +1,9 @@
 # Runtime Benchmarks
 
 - Suite: `benchmark/runtime/`
-- Configure: `cmake --preset <preset> -DSCL_BUILD_BENCHMARKS=ON`
+- Configure: the directory `project/cmake/benchmark` of the module added to the build tree after
+  `project/cmake`; the timing target needs the variable `BENCHMARK_FOUND` and the target
+  `benchmark::benchmark_main`
 - Timing target: `utility_runtime_gbench`
 - Size target: `utility_runtime_size`
 
@@ -305,9 +307,9 @@ On the four public function templates:
 
 ## Code size
 
-`.text` of `runtime_size.cpp`, `arm-none-eabi-g++` 13.2.1, Cortex-M4, `-Os`, no RTTI and no
-exceptions, as the `arm-none-eabi` preset builds it. With no RTTI the build admits `enum_string`
-alone, at two call sites:
+`.text` of `runtime_size.cpp`, `arm-none-eabi-g++` 13.2.1, Cortex-M4, `-Os` with
+`-mcpu=cortex-m4 -mthumb -ffunction-sections -fdata-sections`, no RTTI and no exceptions. With no
+RTTI the build admits `enum_string` alone, at two call sites:
 
 | Build | bytes |
 |---|---|
