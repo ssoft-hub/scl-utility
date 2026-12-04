@@ -26,6 +26,7 @@ constexpr scl::hash::key<scl::hash::fnv1a_hasher> by_fnv1a{"start"sv};
 
 constexpr std::array<char, 5> held{'s', 't', 'a', 'r', 't'};
 static_assert(scl::hash::key<>{held} == by_default);
+static_assert(scl::hash::key{"start"sv} == by_default);
 static_assert(by_fnv1a.value == scl::hash::fnv1a("start"sv));
 //! [construct]
 

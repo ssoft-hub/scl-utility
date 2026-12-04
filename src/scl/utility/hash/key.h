@@ -103,6 +103,18 @@ namespace scl::hash
         friend constexpr auto operator<=>(key const &, key const &) noexcept = default;
     };
 
+    /**
+     * @brief Deduces the type `key<>` of a key built from a range, such as `key{"start"sv}`.
+     * @ingroup scl_utility_hash
+     *
+     * @snippet hash/key/hash_key_example.cpp construct
+     *
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     */
+    template <::scl::hash::concepts::hashable_range Range>
+    key(Range &&) -> key<>;
+
 } // namespace scl::hash
 
 /**

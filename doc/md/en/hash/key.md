@@ -40,6 +40,9 @@ namespace scl::hash
 
         [[nodiscard]] friend constexpr auto operator<=>(key const &, key const &) noexcept = default;
     };
+
+    template <concepts::hashable_range Range>
+    key(Range &&) -> key<>;
 }
 
 template <typename Hasher>
@@ -59,7 +62,8 @@ one byte wide each and a bounded array is refused. Only the bytes of the range a
 function objects of the group, whatever the type of the range, so equal keys are built from the view
 `"start"sv`, an object of the type `std::string` and an object of the type `std::array<char, 5>`
 holding the same characters. The constructor throws no exception where creating the object
-`Hasher{}` and calling it throw none.
+`Hasher{}` and calling it throw none. The template argument is deduced from a range as the default
+function object, so `key{"start"sv}` is a key of the type `key<>`.
 
 <!-- snippet: example/hash/key/hash_key_example.cpp construct -->
 ```cpp
@@ -68,6 +72,7 @@ constexpr scl::hash::key<scl::hash::fnv1a_hasher> by_fnv1a{"start"sv};
 
 constexpr std::array<char, 5> held{'s', 't', 'a', 'r', 't'};
 static_assert(scl::hash::key<>{held} == by_default);
+static_assert(scl::hash::key{"start"sv} == by_default);
 static_assert(by_fnv1a.value == scl::hash::fnv1a("start"sv));
 ```
 

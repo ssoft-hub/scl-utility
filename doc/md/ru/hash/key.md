@@ -40,6 +40,9 @@ namespace scl::hash
 
         [[nodiscard]] friend constexpr auto operator<=>(key const &, key const &) noexcept = default;
     };
+
+    template <concepts::hashable_range Range>
+    key(Range &&) -> key<>;
 }
 
 template <typename Hasher>
@@ -59,7 +62,8 @@ struct std::hash<scl::hash::key<Hasher>>
 объектами группы читаются только байты диапазона, каким бы ни был его тип, поэтому из представления
 `"start"sv`, объекта типа `std::string` и объекта типа `std::array<char, 5>` с одними и теми же
 символами строятся равные ключи. Конструктор не выбрасывает исключений, если их не выбрасывают
-создание объекта `Hasher{}` и его вызов.
+создание объекта `Hasher{}` и его вызов. Аргумент шаблона выводится из диапазона как функциональный
+объект по умолчанию, поэтому `key{"start"sv}` является ключом типа `key<>`.
 
 <!-- snippet: example/hash/key/hash_key_example.cpp construct -->
 ```cpp
@@ -68,6 +72,7 @@ constexpr scl::hash::key<scl::hash::fnv1a_hasher> by_fnv1a{"start"sv};
 
 constexpr std::array<char, 5> held{'s', 't', 'a', 'r', 't'};
 static_assert(scl::hash::key<>{held} == by_default);
+static_assert(scl::hash::key{"start"sv} == by_default);
 static_assert(by_fnv1a.value == scl::hash::fnv1a("start"sv));
 ```
 
