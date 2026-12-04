@@ -13,6 +13,7 @@
  * @{
  */
 
+#include <scl/utility/type_traits/constant_evaluated.h>
 #include <scl/utility/type_traits/detection.h>
 #include <scl/utility/type_traits/detection/function.h>
 #include <scl/utility/type_traits/detection/method.h>

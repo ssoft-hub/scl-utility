@@ -299,4 +299,5 @@ static_assert(!accepted_by_on_port<decltype(narrow)>);
 ---
 
 Previous: [Choosing an overload of a function or a member function by parameter types](overload_cast.md) |
+Next: [Computing an expression during compilation](constant_evaluated.md) |
 [Back to the group](index.md) | [Back to the main page](../Main.md)
