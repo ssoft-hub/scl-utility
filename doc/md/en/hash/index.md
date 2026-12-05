@@ -91,6 +91,11 @@ required at compile time should be computed in a constant context.
 - [Key built on a hash value](key.md) - a hash value as a case label, a container key and a template
   argument
 
+### Benchmarks
+
+- [Hash Benchmarks](benchmark.md) - the cost of a call, the choice of each algorithm and the size of
+  the code
+
 ### Examples
 
 - [`example/hash/byte_view`](../../../../example/hash/byte_view/hash_byte_view_example.cpp)

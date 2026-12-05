@@ -279,4 +279,5 @@ static_assert(scl::hash::key<length_hasher>{"start"sv}.value == 5);
 
 ---
 
-Назад: [SipHash-2-4](siphash.md) | [К группе](index.md) | [К главной странице](../Main.md)
+Назад: [Хеш-функция SipHash-2-4](siphash.md) | Далее: [Замеры группы Hash](benchmark.md) |
+[К группе](index.md) | [К главной странице](../Main.md)

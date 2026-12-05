@@ -12,10 +12,35 @@
 #include <cstdint>
 #include <memory>
 #include <ranges>
+#include <string_view>
 #include <type_traits>
 
 namespace hash_test
 {
+    /**
+     * The text whose prefixes the tests hash, longer than several groups of 4 bytes.
+     */
+    constexpr ::std::string_view reference_text = "0123456789abcdefghij";
+
+    /**
+     * Returns the first @p length bytes of the reference text.
+     */
+    constexpr ::std::string_view reference_prefix(::std::size_t const length) noexcept
+    {
+        return reference_text.substr(0, length);
+    }
+
+    /**
+     * Returns the first @p length bytes of the reference text as a range whose elements do not lie
+     * in one block of memory.
+     */
+    constexpr auto scattered_prefix(::std::size_t const length) noexcept
+    {
+        return reference_prefix(length) | ::std::views::transform([](char const c) noexcept {
+            return c;
+        });
+    }
+
     /**
      * An enumeration of one byte.
      */

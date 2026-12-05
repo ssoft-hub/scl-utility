@@ -7,12 +7,13 @@
  * @ingroup scl_utility_hash
  */
 
-#include <scl/utility/attribute/inline.h>
 #include <scl/utility/hash/concepts.h>
 
 #include <bit>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <ranges>
 #include <type_traits>
 #include <utility>
@@ -173,7 +174,6 @@ namespace scl::hash::detail
      */
     template <::scl::hash::concepts::byte_element Element>
     [[nodiscard]]
-    SCL_FORCE_INLINE
     constexpr ::std::uint8_t as_byte(Element const value) noexcept
     {
         return ::std::bit_cast<::std::uint8_t>(value);
@@ -194,7 +194,6 @@ namespace scl::hash::detail
      */
     template <::scl::hash::concepts::integer_element Element>
     [[nodiscard]]
-    SCL_FORCE_INLINE
     constexpr auto element_bits(Element const value) noexcept
     {
         if constexpr (sizeof(Element) == 1)
@@ -294,4 +293,159 @@ namespace scl::hash::detail
      */
     template <typename View>
     using traversed_range_t = ::scl::hash::detail::traversed_range<View>::type;
+} // namespace scl::hash::detail
+
+namespace scl::hash::detail::concepts
+{
+    /**
+     * @brief Satisfied when the elements of @p Range lie in one block of memory whose address and
+     *        length are taken without an exception.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * A hash function reads such a range through the address of its first element and its length,
+     * and the result does not change, since each element is one byte.
+     * A range of volatile elements is read one element at a time, since `std::memcpy` does not
+     * take the address of a volatile object.
+     *
+     * @tparam Range  Range to check.
+     */
+    template <typename Range>
+    concept nothrow_contiguous = ::std::ranges::contiguous_range<Range> &&
+        ::std::ranges::sized_range<Range> &&
+        !::std::is_volatile_v<::std::remove_reference_t<::std::ranges::range_reference_t<Range>>> &&
+        requires(Range & range) {
+            {
+                ::std::ranges::data(range)
+            } noexcept;
+            {
+                ::std::ranges::size(range)
+            } noexcept;
+        };
+} // namespace scl::hash::detail::concepts
+
+namespace scl::hash::detail
+{
+    /**
+     * @brief Returns the unsigned integer whose bytes, the least significant first, are those at
+     *        @p bytes.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * At run time on a platform that stores the least significant byte first the function copies
+     * the bytes by `std::memcpy`, which a compiler turns into one load. Elsewhere, and in constant
+     * evaluation, where `std::memcpy` is not available, it assembles the integer by shifts.
+     *
+     * @tparam Word     Unsigned integer type to return.
+     * @tparam Element  Type of the element.
+     * @param  bytes    Address of the first of `sizeof(Word)` elements.
+     * @return The integer.
+     */
+    template <::std::unsigned_integral Word, ::scl::hash::concepts::byte_element Element>
+    [[nodiscard]]
+    constexpr Word load_word(Element const * const bytes) noexcept
+    {
+        if (!::std::is_constant_evaluated() && ::std::endian::native == ::std::endian::little)
+        {
+            Word word{};
+            ::std::memcpy(&word, bytes, sizeof(Word));
+            return word;
+        }
+        Word word{};
+        for (::std::size_t i = 0; i < sizeof(Word); ++i)
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic): contiguous range
+            word |= static_cast<Word>(static_cast<Word>(::scl::hash::detail::as_byte(bytes[i])) << (8 * i));
+        return word;
+    }
+
+    /**
+     * @brief The form of the loop by which @ref scl::hash::detail::fold_bytes reads a contiguous
+     *        source.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * The enumerator `range` names one byte at each iteration of a range-based `for` over the
+     * source, and the enumerator `indexed` one byte at each iteration of a loop over the index of
+     * a byte. The enumerator `grouped` names the first `length % 4` bytes taken one at a time and
+     * the other bytes taken four at each iteration.
+     */
+    enum class byte_loop : ::std::uint8_t
+    {
+        range,
+        indexed,
+        grouped
+    };
+
+    /**
+     * @brief Applies @p step to the value and to each byte of @p source in order, starting from
+     *        @p h, and returns the last value.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * Where @p source satisfies the concept
+     * @ref scl::hash::detail::concepts::nothrow_contiguous, the function reads it by the loop
+     * @p Loop names. Otherwise it takes one byte at each iteration of a range-based `for` over
+     * @p source. The value is the same for every form of the loop.
+     *
+     * @tparam Loop    Form of the loop over a contiguous source.
+     * @tparam Source  Type of the source, as @ref scl::hash::detail::read_only returns it, with no
+     *                 reference.
+     * @tparam Value   Type of the value.
+     * @tparam Step    Type of the function object that takes the value and a byte and returns
+     *                 the next value.
+     * @param  source  Range of bytes to read.
+     * @param  h       Initial value.
+     * @param  step    Function object applied to each byte.
+     * @return The value after the last byte, or @p h for an empty @p source.
+     */
+    template <::scl::hash::detail::byte_loop Loop, typename Source, typename Value, typename Step>
+    [[nodiscard]]
+    constexpr Value fold_bytes(Source & source, Value h, Step const step) noexcept(
+        ::scl::hash::detail::concepts::nothrow_iterable<Source> &&
+        ::std::is_nothrow_invocable_v<Step const &, Value, ::std::uint8_t>)
+    {
+        constexpr bool contiguous =
+            ::scl::hash::detail::concepts::nothrow_contiguous<::std::remove_reference_t<Source>>;
+        if constexpr (contiguous && Loop != ::scl::hash::detail::byte_loop::range)
+        {
+            auto const * const bytes = ::std::ranges::data(source);
+            auto const length = static_cast<::std::size_t>(::std::ranges::size(source));
+            ::std::size_t i = 0;
+            // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic): contiguous range
+            if constexpr (Loop == ::scl::hash::detail::byte_loop::grouped)
+            {
+                for (::std::size_t const head = length % 4; i < head; ++i)
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i]));
+                // The bytes left form whole groups, so a test of the position alone is exact.
+#ifdef __clang__
+                // Clang generates the faster code from a test of the position.
+                for (; i < length; i += 4)
+#else
+                // GCC generates the faster code from a test of the remaining length, and MSVC code
+                // no slower beyond the effect of code placement.
+                for (; i + 4 <= length; i += 4)
+#endif
+                {
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i]));
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i + 1]));
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i + 2]));
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i + 3]));
+                }
+            }
+            else
+            {
+                for (; i < length; ++i)
+                    h = step(h, ::scl::hash::detail::as_byte(bytes[i]));
+            }
+            // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            return h;
+        }
+        else
+        {
+            for (::std::ranges::range_value_t<Source> const c : source)
+                // cppcheck-suppress useStlAlgorithm
+                h = step(h, ::scl::hash::detail::as_byte(c));
+            return h;
+        }
+    }
 } // namespace scl::hash::detail

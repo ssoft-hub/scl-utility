@@ -1,10 +1,14 @@
 #include <gtest_utils.h>
 
+#include "hash_test_ranges.h"
+
 #include <scl/utility/hash/key.h>
 #include <scl/utility/hash/sdbm.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,6 +32,30 @@ namespace
     template <typename Range>
     concept sdbm_takes = requires(
         Range && range) { ::scl::hash::sdbm(static_cast<Range &&>(range)); };
+
+    /**
+     * The values the SDBM recurrence gives from 0 for each prefix of the reference text, from 0 to
+     * 20 bytes.
+     */
+    constexpr ::std::array<::std::uint64_t, 21> reference_values{0x0000000000000000ULL,
+        0x0000000000000030ULL, 0x0000000000300c01ULL, 0x0000003017d3f471ULL, 0x003023a9d19a2802ULL,
+        0x2f829864bcf1d8b2ULL, 0x49883dbc58365403ULL, 0x564389900961acf3ULL, 0xc42ee3d3fbfc9004ULL,
+        0x2b5e0d27932b7134ULL, 0xb94ccfe8a8e4dc05ULL, 0x69cfd3266c57259cULL, 0xdd4b62cbcf0e41c6ULL,
+        0xd8591f363648301dULL, 0x5d24e49f8be0d787ULL, 0xd0b3cf2443dc0a9eULL, 0x2b643dc8bdc49d48ULL,
+        0xeb73f22b50aab51fULL, 0xe3b3e9538f219309ULL, 0xf299fab1cc4c2fa0ULL, 0xae967e0d765fb8caULL};
+
+    /**
+     * Returns the first length from 0 to 20 at which scl::hash::sdbm of @p prefix differs from
+     * the reference value, or 21 where no length does.
+     */
+    template <typename Prefix>
+    constexpr ::std::size_t first_length_off_reference(Prefix prefix)
+    {
+        for (::std::size_t length = 0; length < reference_values.size(); ++length)
+            if (::scl::hash::sdbm(prefix(length)) != reference_values[length])
+                return length;
+        return reference_values.size();
+    }
 
     /**
      * A range of characters whose member function `begin` may throw.
@@ -73,6 +101,49 @@ TEST(SdbmTest, SdbmGivesTheReferenceValuesAtRunTime)
 }
 
 /**
+ * @test The function template scl::hash::sdbm gives the values the SDBM recurrence gives during
+ *       compilation for every length of a prefix of the reference text, both over a range whose
+ *       bytes lie in one block of memory and over one whose bytes do not.
+ */
+TEST(SdbmTest, SdbmGivesTheReferenceValuesForEveryLengthDuringCompilation)
+{
+    STATIC_EXPECT_EQ(first_length_off_reference(hash_test::reference_prefix), reference_values.size());
+    STATIC_EXPECT_EQ(first_length_off_reference(hash_test::scattered_prefix), reference_values.size());
+}
+
+/**
+ * @test The function template scl::hash::sdbm gives the values the SDBM recurrence gives at run
+ *       time for every length of a prefix of the reference text, both over a range whose bytes lie
+ *       in one block of memory and over one whose bytes do not.
+ */
+TEST(SdbmTest, SdbmGivesTheReferenceValuesForEveryLengthAtRunTime)
+{
+    ::std::string const text{hash_test::reference_text};
+    for (::std::size_t length = 0; length < reference_values.size(); ++length)
+    {
+        SCOPED_TRACE(length);
+        ::std::string_view const prefix = ::std::string_view{text}.substr(0, length);
+        EXPECT_EQ(::scl::hash::sdbm(prefix), reference_values[length]);
+        EXPECT_EQ(
+            ::scl::hash::sdbm(prefix | ::std::views::transform([](char const c) noexcept {
+            return c;
+        })),
+            reference_values[length]);
+    }
+}
+
+/**
+ * @test The function template scl::hash::sdbm gives the value of the same bytes for a range of
+ *       volatile bytes that lie in one block of memory.
+ */
+TEST(SdbmTest, SdbmGivesTheValueOfTheSameBytesForVolatileBytes)
+{
+    ::std::string text{hash_test::reference_text};
+    ::std::span<char volatile> const bytes{text};
+    EXPECT_EQ(::scl::hash::sdbm(bytes), ::scl::hash::sdbm(::std::string_view{text}));
+}
+
+/**
  * @test The function template scl::hash::sdbm starts from 0 where no initial value is given.
  */
 TEST(SdbmTest, SdbmStartsFromItsDefaultInitialValue)
@@ -96,6 +167,15 @@ TEST(SdbmTest, SdbmLeavesTheInitialValueOfAnEmptyRange)
 TEST(SdbmTest, SdbmContinuesAPreviousValue)
 {
     STATIC_EXPECT_EQ(::scl::hash::sdbm("bar"sv, ::scl::hash::sdbm("foo"sv)), ::scl::hash::sdbm("foobar"sv));
+    STATIC_EXPECT_EQ(
+        ::scl::hash::sdbm(
+            hash_test::reference_text.substr(9), ::scl::hash::sdbm(hash_test::reference_prefix(9))),
+        reference_values[20]);
+    STATIC_EXPECT_EQ(
+        ::scl::hash::sdbm(
+            hash_test::scattered_prefix(20) | ::std::views::drop(9),
+            ::scl::hash::sdbm(hash_test::scattered_prefix(9))),
+        reference_values[20]);
 }
 
 /**
