@@ -2,7 +2,7 @@
 
 /**
  * @file
- * @brief Strongly-typed hash value parameterized by a hash function.
+ * @brief Hash value of a range of bytes, typed by the hasher that computed it.
  * @ingroup scl_utility_hash
  */
 
@@ -12,104 +12,72 @@
 #include <concepts>
 #include <cstddef>
 #include <functional>
+#include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace scl::hash::concepts
 {
     /**
-     * @brief Concept satisfied by any default-constructible callable that maps
-     *        a byte range to an integral hash value and exposes a `result_type` typedef.
+     * @brief Satisfied when @p Hasher computes a hash value of type `Hasher::result_type` from
+     *        text.
      * @ingroup scl_utility_hash
      *
-     * Used to constrain the `Hasher` parameter of @ref scl::hash::key.
+     * An object of @p Hasher can be default-initialised, and its constant call operator takes
+     * a `std::string_view` and returns `Hasher::result_type`, an integer type. The class template
+     * @ref scl::hash::key requires this of its hasher, so a type without such a call operator is
+     * rejected where `key<Hasher>` is named rather than inside a constructor.
+     *
+     * @snippet hash/key/hash_key_example.cpp own_hasher
+     *
+     * @tparam Hasher  Type to check.
      */
     // clang-format off
-    template <typename H>
-    concept byte_hasher = ::std::default_initializable<H>
-            && requires { typename H::result_type; }
-            && ::std::integral<typename H::result_type>;
+    template <typename Hasher>
+    concept byte_hasher = ::std::default_initializable<Hasher>
+            && requires { typename Hasher::result_type; }
+            && ::std::integral<typename Hasher::result_type>
+            && requires(Hasher const & hasher, ::std::string_view const text) {
+                   { hasher(text) } -> ::std::same_as<typename Hasher::result_type>;
+               };
     // clang-format on
 } // namespace scl::hash::concepts
 
 namespace scl::hash
 {
     /**
-     * @brief Strongly-typed hash value parameterized by a hash function.
+     * @brief Hash value of a range of bytes, typed by the hasher that computed it.
      * @ingroup scl_utility_hash
      *
-     * Wraps the hash value produced by @p Hasher in a named type, preventing
-     * accidental mixing of raw integers with hash values. The `value_type` and
-     * width of the hash value are derived automatically from the hasher's return type:
+     * The constructor hashes a range with @p Hasher, and the key holds the result in the data
+     * member `value`. A key is built in constant evaluation where the range is a constant and
+     * creating `Hasher{}` and calling it on the range are constant expressions, as they are for
+     * every hasher of the group. A hasher of the group reads the bytes, whatever type spells them,
+     * so a key built from `"start"sv` equals one built from a `std::string` or
+     * a `std::array<char, 5>` holding the same characters.
      *
-     * | Hasher                | `value_type`        |
-     * |-----------------------|---------------------|
-     * | `fnv1a_hasher`        | `std::uint64_t`     |
-     * | `djb2_hasher`         | `std::uint64_t`     |
-     * | `sdbm_hasher`         | `std::uint64_t`     |
-     * | `siphash_hasher<Key>` | `std::uint64_t`     |
-     * | `jenkins_ota_hasher`  | `std::uint32_t`     |
+     * @snippet hash/key/hash_key_example.cpp construct
      *
-     * Key properties:
-     * - **`constexpr`** — hash value computed at compile time.
-     * - **Comparable** — `==`, `!=`, `<`, `<=`, `>`, `>=` via defaulted `<=>`.
-     * - **`switch`/`case` label** — implicit conversion to `value_type` enables
-     *   string-dispatching without `if`-`else` chains.
-     * - **STL-compatible** — `std::hash<key<Hasher>>` is specialised for use in
-     *   `std::unordered_map` / `std::unordered_set`.
+     * A key converts to its value implicitly, so it stands as the condition of a switch statement,
+     * and a key built in constant evaluation stands as a case label. The operator `<=>` is
+     * defaulted, so keys of one type compare by their values.
      *
-     * @tparam Hasher  A type satisfying @ref scl::hash::concepts::byte_hasher.
-     *                 Defaults to `siphash_hasher<>`.
+     * @snippet hash/key/hash_key_example.cpp switch
      *
-     * @par Compile-time example (default key)
-     * @code
-     * #include <scl/utility/hash/key.h>
+     * The specialisation `std::hash<scl::hash::key<Hasher>>` returns the value of a key, so a key
+     * serves as the key of `std::unordered_map` and `std::unordered_set`.
      *
-     * #include <string_view>
+     * @snippet hash/key/hash_key_example.cpp container
      *
-     * using namespace std::string_view_literals;
+     * A key is a structural type, so it serves as a template argument.
      *
-     * constexpr scl::hash::key id{"my_event"sv};
-     * static_assert(id == scl::hash::key{"my_event"sv});
-     * static_assert(id != scl::hash::key{"other"sv});
-     * @endcode
+     * @snippet hash/key_nttp/hash_key_nttp_example.cpp tag
      *
-     * @par Compile-time example (a caller's own key)
-     * @code
-     * #include <scl/utility/hash/key.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr scl::hash::siphash_key my_key{0xdeadbeefull, 0xcafebabeull};
-     * using sip_key = scl::hash::key<scl::hash::siphash_hasher<my_key>>;
-     * constexpr sip_key id{"my_event"sv};
-     * @endcode
-     *
-     * @par Switch/case dispatching
-     * @code
-     * #include <scl/utility/hash/key.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * int handle(std::string_view command) {
-     *     switch (scl::hash::key<>{command}) {
-     *         case scl::hash::key<>{"start"sv}: return 1;
-     *         case scl::hash::key<>{"stop"sv}:  return 2;
-     *         default: return 0;
-     *     }
-     * }
-     * @endcode
-     *
-     * @note A key holds the hash of the bytes it is given, whatever spells them, so a key
-     *       built from `"start"sv` equals one built from a `std::string`, from a
-     *       `std::array<char, 5>` or from a `std::span` over either. An array is refused;
-     *       the concept @ref scl::hash::concepts::hashable_range gives the reason and what
-     *       naming a partly filled buffer takes.
+     * @tparam Hasher  Type of the hasher, satisfying the concept
+     *                 @ref scl::hash::concepts::byte_hasher, by default
+     *                 @ref scl::hash::siphash_hasher with the default key.
      */
-    template <concepts::byte_hasher Hasher = siphash_hasher<>>
+    template <::scl::hash::concepts::byte_hasher Hasher = ::scl::hash::siphash_hasher<>>
     struct key
     {
         using hasher_type = Hasher;
@@ -119,8 +87,10 @@ namespace scl::hash
 
         template <::scl::hash::concepts::hashable_range Range>
         explicit constexpr key(Range && range) /**/
-            noexcept(noexcept(Hasher{}(::std::forward<Range>(range))))
-            : value{Hasher{}(::std::forward<Range>(range))}
+            noexcept(noexcept(static_cast<Hasher const &>(Hasher{})(::std::declval<Range>())))
+            requires(::std::invocable<Hasher const &, Range>) &&
+            (::std::same_as<::std::invoke_result_t<Hasher const &, Range>, value_type>)
+            : value{static_cast<Hasher const &>(Hasher{})(::std::forward<Range>(range))}
         {}
 
         [[nodiscard]]
@@ -133,11 +103,27 @@ namespace scl::hash
         friend constexpr auto operator<=>(key const &, key const &) noexcept = default;
     };
 
+    /**
+     * @brief Deduces the type `key<>` of a key built from a range, such as `key{"start"sv}`.
+     * @ingroup scl_utility_hash
+     *
+     * @snippet hash/key/hash_key_example.cpp construct
+     *
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     */
+    template <::scl::hash::concepts::hashable_range Range>
+    key(Range &&) -> key<>;
+
 } // namespace scl::hash
 
 /**
- * @brief `std::hash` partial specialisation for all `scl::hash::key<Hasher>`.
+ * @brief Specialisation of `std::hash` for every @ref scl::hash::key.
  * @ingroup scl_utility_hash
+ *
+ * @snippet hash/key/hash_key_example.cpp container
+ *
+ * @tparam Hasher  Type of the hasher of the key.
  */
 template <typename Hasher>
 // NOLINTNEXTLINE(bugprone-std-namespace-modification)
@@ -146,7 +132,7 @@ struct std::hash<::scl::hash::key<Hasher>>
     [[nodiscard]]
     constexpr ::std::size_t operator()(::scl::hash::key<Hasher> const & k) const noexcept
     {
-        return ::std::hash<typename ::scl::hash::key<Hasher>::value_type>{}(k.value);
+        return static_cast<::std::size_t>(k.value);
     }
 };
 
@@ -156,48 +142,61 @@ struct std::hash<::scl::hash::key<Hasher>>
 
 /**
  * @typedef scl::hash::key::hasher_type
- * @brief The hasher type used to produce this hash value.
+ * @brief Type of the hasher, `Hasher`.
  */
 
 /**
  * @typedef scl::hash::key::value_type
- * @brief Underlying integer type — deduced from the hasher's `result_type`.
+ * @brief Type of the hash value, `Hasher::result_type`.
  */
 
 /**
  * @var scl::hash::key::value
- * @brief The hash value itself.
+ * @brief Hash value of the range the key was built from.
  */
 
 /**
  * @fn scl::hash::key::key(Range && range)
- * @brief Constructs the hash value by hashing @p range with @p Hasher.
+ * @brief Hashes @p range with the constant object `Hasher{}`.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range (e.g. `std::string`, `std::span<std::byte>`, `"text"sv`).
+ * The constructor takes a range only where the constant call operator of `Hasher` takes it and
+ * returns `value_type`. The constructor throws nothing where creating `Hasher{}` and that call
+ * throw nothing.
+ *
+ * @snippet hash/key/hash_key_example.cpp construct
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
  */
 
 /**
  * @fn scl::hash::key::operator value_type() const
- * @brief Implicit conversion to the raw integer hash value.
- * @return The hash value `Hasher` produced for the range this key was built from, which
- *         is what lets a key stand where an integer is expected.
+ * @brief Converts the key to its hash value implicitly.
+ *
+ * @snippet hash/key/hash_key_example.cpp switch
+ *
+ * @return The data member `value`.
  */
 
 /**
  * @fn scl::hash::key::operator<=>(key const &, key const &)
- * @brief Three-way comparison (generates ==, !=, <, <=, >, >=).
+ * @brief Compares two keys of one type by their hash values.
+ *
+ * @snippet hash/key/hash_key_example.cpp construct
+ *
+ * @return The result of comparing the data members `value`.
  */
 
 /**
  * @fn std::hash< ::scl::hash::key< Hasher > >::operator()(::scl::hash::key< Hasher > const & k) const
- * @brief Returns the hash value already held by @p k, narrowed to `std::size_t`.
+ * @brief Returns the hash value @p k holds, converted to `std::size_t`.
  *
- * The stored value is the hash: `key` is produced by a hasher, so rehashing it would
- * only cost work without adding distribution.
+ * The value is converted without being hashed once more, so the buckets of a container receive
+ * the bits of the value of the hasher.
+ *
+ * @snippet hash/key/hash_key_example.cpp container
  *
  * @param  k  Key whose hash value is returned.
- * @return The stored hash value as `std::size_t`.
+ * @return The hash value of @p k as `std::size_t`.
  */

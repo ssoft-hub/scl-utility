@@ -2,7 +2,7 @@
 
 /**
  * @file siphash.h
- * @brief SipHash-2-4: 64-bit keyed hash designed for string hashing in hash tables.
+ * @brief SipHash-2-4, a keyed hash of 64 bits.
  * @ingroup scl_utility_hash
  */
 
@@ -19,12 +19,14 @@
 namespace scl::hash
 {
     /**
-     * @brief 128-bit secret key for SipHash.
+     * @brief Secret key of 128 bits for @ref scl::hash::siphash.
      * @ingroup scl_utility_hash
      *
-     * For **hash-flooding protection** (e.g. in `std::unordered_map`), initialise
-     * with a random value at program startup. For **compile-time identifiers** and
-     * `switch`/`case` dispatch, a fixed key is sufficient.
+     * A key drawn from a random source at run time keeps a caller who does not know it from
+     * choosing inputs that collide in a hash table. A fixed key serves identifiers computed at
+     * compile time and the case labels of a switch statement.
+     *
+     * @snippet hash/siphash/hash_siphash_example.cpp random
      */
     struct siphash_key
     {
@@ -55,91 +57,50 @@ namespace scl::hash
     } // namespace detail
 
     /**
-     * @brief Default key for non-security-sensitive use.
+     * @brief Key of the test vectors of SipHash, the bytes `0x00` to `0x0f` in order.
      * @ingroup scl_utility_hash
      *
-     * These are the standard test-vector key bytes from the SipHash paper
-     * (Aumasson & Bernstein, 2012): bytes 0x00–0x0f in little-endian order.
-     * **Do not use this key where hash-flooding resistance is required.**
+     * Every caller knows this key, so it gives no protection against inputs chosen to collide.
      */
-    inline constexpr siphash_key siphash_default_key{
-        .k0 = 0x0706050403020100ull, // bytes 00..07
-        .k1 = 0x0f0e0d0c0b0a0908ull  // bytes 08..0f
-    };
+    inline constexpr siphash_key siphash_default_key{.k0 = 0x0706050403020100ull, .k1 = 0x0f0e0d0c0b0a0908ull};
 
     /**
-     * @brief Computes a SipHash-2-4 64-bit hash over a byte range.
+     * @brief Computes the SipHash-2-4 hash value of 64 bits over a range of bytes under a key.
      * @ingroup scl_utility_hash
      *
-     * SipHash-2-4 (2 compression rounds, 4 finalization rounds) is a fast,
-     * short-input hash with a 128-bit secret key. It was designed by Jean-Philippe
-     * Aumasson and Daniel J. Bernstein specifically to replace ad-hoc string hash
-     * functions in hash tables, providing both good distribution and resistance to
-     * hash-flooding attacks.
+     * The function reads @p range in blocks of 8 bytes, the least significant byte first, and runs
+     * 2 rounds of compression per block and 4 rounds of finalisation, as SipHash-2-4 specifies.
+     * Inputs that collide cannot be chosen without @p key when the key is drawn at run time and
+     * kept secret. The function runs both at run time and in constant evaluation, and throws
+     * nothing where traversing @p range throws nothing.
      *
-     * It is used as the default string hash in Python (≥ 3.4), Rust, Ruby, and Perl.
+     * @snippet hash/siphash/hash_siphash_example.cpp fixed
      *
-     * The algorithm processes input in 8-byte (64-bit) little-endian blocks:
-     * @code
-     *   // Compression (c = 2 rounds per block):
-     *   v3 ^= block;
-     *   SipRound × 2;
-     *   v0 ^= block;
-     *
-     *   // Finalization (d = 4 rounds):
-     *   v2 ^= 0xff;
-     *   SipRound × 4;
-     *   return v0 ^ v1 ^ v2 ^ v3;
-     * @endcode
-     *
-     * The function is `constexpr`, allowing compile-time hash computation.
-     *
-     * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range
-     *                of trivially copyable non-empty elements one byte wide that is not a
-     *                bounded array.
-     *                `std::string_view`, `std::string`, `std::span<std::byte>` and a byte
-     *                vector are such types.
-     * @param  range  Input range to hash.
-     * @note   The bytes the range spans are the bytes hashed, and an array is refused.
-     *         The caller should name the bytes with a `std::string_view` object - `"text"sv` is
-     *         one -
-     *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
-     *         the reason and for what naming a partly filled buffer takes.
-     * @param  key    128-bit secret key. Defaults to @ref siphash_default_key.
-     *                For security-sensitive use, provide a randomly generated key.
-     * @return 64-bit SipHash-2-4 hash value.
-     *
-     * @par Compile-time example
-     * @code
-     * #include <scl/utility/hash/siphash.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr scl::hash::siphash_key my_key{0xdeadbeefcafeull, 0xabad1deaull};
-     * constexpr auto h = scl::hash::siphash("hello"sv, my_key);
-     * static_assert(h != 0);
-     * @endcode
-     *
-     * @see https://www.131002.net/siphash/ — original paper and reference vectors
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     * @param  range  Range of bytes to hash. A bounded array is refused for the reason the concept
+     *                @ref scl::hash::concepts::hashable_range gives.
+     * @param  key    Secret key, by default @ref scl::hash::siphash_default_key.
+     * @return The hash value.
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
     constexpr ::std::uint64_t siphash(
         Range && range, ::scl::hash::siphash_key const key = ::scl::hash::siphash_default_key)
-        noexcept(::scl::hash::detail::nothrow_traversable<Range>)
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
+        noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
+#endif
     {
-        // State initialised from key XOR'd with magic constants spelling
-        // "somepseudorandomlygeneratedbytes".
         ::std::uint64_t v0 = key.k0 ^ 0x736f6d6570736575ull;
         ::std::uint64_t v1 = key.k1 ^ 0x646f72616e646f6dull;
         ::std::uint64_t v2 = key.k0 ^ 0x6c7967656e657261ull;
         ::std::uint64_t v3 = key.k1 ^ 0x7465646279746573ull;
 
-        ::std::uint64_t m = 0; // current 8-byte block (little-endian)
+        ::std::uint64_t m = 0;
         ::std::size_t len = 0;
-        int shift = 0; // bits filled in m (0, 8, 16, ..., 56)
+        int shift = 0;
 
         for (::std::ranges::range_value_t<Range> const c :
             ::scl::hash::detail::read_only(::std::forward<Range>(range)))
@@ -148,10 +109,10 @@ namespace scl::hash
             shift += 8;
             ++len;
 
-            if (shift == 64) // full 8-byte block ready
+            if (shift == 64)
             {
                 v3 ^= m;
-                ::scl::hash::detail::sip_round(v0, v1, v2, v3); // c = 2
+                ::scl::hash::detail::sip_round(v0, v1, v2, v3);
                 ::scl::hash::detail::sip_round(v0, v1, v2, v3);
                 v0 ^= m;
                 m = 0;
@@ -159,14 +120,13 @@ namespace scl::hash
             }
         }
 
-        // Last (partial) block: high byte encodes message length mod 256.
+        // The last byte of the last block holds the length of the input modulo 256.
         m |= static_cast<::std::uint64_t>(len & 0xffull) << 56;
         v3 ^= m;
-        ::scl::hash::detail::sip_round(v0, v1, v2, v3); // c = 2
+        ::scl::hash::detail::sip_round(v0, v1, v2, v3);
         ::scl::hash::detail::sip_round(v0, v1, v2, v3);
         v0 ^= m;
 
-        // Finalization: d = 4 rounds.
         v2 ^= 0xffull;
         ::scl::hash::detail::sip_round(v0, v1, v2, v3);
         ::scl::hash::detail::sip_round(v0, v1, v2, v3);
@@ -177,15 +137,17 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref siphash for use with @ref scl::hash::key.
+     * @brief Function object that computes @ref scl::hash::siphash under the key @p Key for
+     *        the class template @ref scl::hash::key.
      * @ingroup scl_utility_hash
      *
-     * The secret key is embedded as a non-type template parameter, so two
-     * instantiations with different keys are distinct types.
+     * The key is a template argument, so hashers with different keys are different types.
      *
-     * @tparam Key  128-bit SipHash key. Defaults to @ref siphash_default_key.
+     * @snippet hash/siphash/hash_siphash_example.cpp hasher
+     *
+     * @tparam Key  Secret key, by default @ref scl::hash::siphash_default_key.
      */
-    template <siphash_key Key = siphash_default_key>
+    template <::scl::hash::siphash_key Key = ::scl::hash::siphash_default_key>
     struct siphash_hasher
     {
         using result_type = ::std::uint64_t;
@@ -207,26 +169,29 @@ namespace scl::hash
 
 /**
  * @var scl::hash::siphash_key::k0
- * @brief Low half of the 128-bit secret key.
+ * @brief Low 64 bits of the key.
  */
 
 /**
  * @var scl::hash::siphash_key::k1
- * @brief High half of the 128-bit secret key.
+ * @brief High 64 bits of the key.
  */
 
 /**
  * @typedef scl::hash::siphash_hasher::result_type
- * @brief Hash value type produced by this hasher — `std::uint64_t`.
+ * @brief Type of the hash value, `std::uint64_t`.
  */
 
 /**
  * @fn scl::hash::siphash_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::siphash under the embedded key.
+ * @brief Returns @ref scl::hash::siphash of @p range under the key `Key`.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range to hash.
- * @return 64-bit SipHash-2-4 hash value of @p range.
+ * The operator throws nothing where @ref scl::hash::siphash throws nothing for @p range.
+ *
+ * @snippet hash/siphash/hash_siphash_example.cpp hasher
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
+ * @return The hash value of @p range.
  */

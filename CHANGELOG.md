@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - [attribute] Broke an MSVC build under `noinline` or `lifetimebound`, an MSVC ABI one under `msvc`
 - [hash] Broke `fnv1a<T>(lvalue)` and a hash of a bounded array or of elements wider than a byte
 - [hash] Made `noexcept` of every hash function, hasher and `key` follow the range it reads
+- [hash] Broke `jenkins_ota`, now `jenkins_one_at_a_time`, and a hasher with no `const` call on text
 - [meta] Broke `type_short_name<T>()` for a pointer, an array, a function or a member pointer
 - [preprocessor] Broke a `SCL_FORWARD` defined before its header: the header no longer yields to it
 - [type_traits] Broke `detected_t` of an ill-formed operation, now `scl::nonesuch`
@@ -40,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - [attribute] Kept every macro working on GCC and Clang under a caller's macro such as `hot`
 - [hash] Accepted one-byte elements, a non-`const` view and, in `djb2` and `sdbm`, a sentinel end
+- [hash] Made `std::hash` of `key` return the value of the key, in constant evaluation too
 - [meta] Fixed the names `enum_name`, `type_short_name`, `symbol_name` and their short forms give
 - [preprocessor] Made the counter take a tag of any type or with commas, and yield a plain value
 - [type_traits] Accepted a union in `member_function_like_t` and the exact method form

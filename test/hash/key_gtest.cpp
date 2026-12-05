@@ -2,12 +2,13 @@
 
 #include <scl/utility/hash/djb2.h>
 #include <scl/utility/hash/fnv1a.h>
-#include <scl/utility/hash/jenkins_ota.h>
+#include <scl/utility/hash/jenkins_one_at_a_time.h>
 #include <scl/utility/hash/key.h>
 #include <scl/utility/hash/sdbm.h>
 #include <scl/utility/hash/siphash.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -23,6 +24,78 @@ namespace
     /// Satisfied when @ref scl::hash::key accepts @p Range.
     template <typename Range>
     concept key_takes = requires(Range const & range) { ::scl::hash::key<>{range}; };
+
+    /**
+     * A hasher type with a result type and no call operator.
+     */
+    struct hasher_without_call
+    {
+        using result_type = ::std::uint64_t;
+    };
+
+    /**
+     * A hasher type whose call operator returns a type other than its result type.
+     */
+    struct hasher_with_other_result
+    {
+        using result_type = ::std::uint64_t;
+
+        [[nodiscard]]
+        constexpr ::std::uint32_t operator()(::std::string_view) const noexcept
+        {
+            return 0;
+        }
+    };
+
+    /**
+     * A hasher type whose only call operator is not constant.
+     */
+    struct hasher_with_mutable_call
+    {
+        using result_type = ::std::uint64_t;
+
+        [[nodiscard]]
+        constexpr result_type operator()(::std::string_view const text) noexcept
+        {
+            return text.size();
+        }
+    };
+
+    /**
+     * A hasher type whose default constructor may throw.
+     */
+    struct throwing_init_hasher
+    {
+        using result_type = ::std::uint64_t;
+
+        throwing_init_hasher() noexcept(false) {}
+
+        [[nodiscard]]
+        constexpr result_type operator()(::std::string_view const text) const noexcept
+        {
+            return text.size();
+        }
+    };
+
+    /**
+     * Satisfied when a key of @p Hasher can be built from @p Range.
+     */
+    template <typename Hasher, typename Range>
+    concept key_of_hasher_takes = ::std::constructible_from<::scl::hash::key<Hasher>, Range>;
+
+    /**
+     * A hasher type of the caller's own that computes the length of the text.
+     */
+    struct length_hasher
+    {
+        using result_type = ::std::uint64_t;
+
+        [[nodiscard]]
+        constexpr result_type operator()(::std::string_view const text) const noexcept
+        {
+            return text.size();
+        }
+    };
 } // namespace
 
 using namespace ::scl::hash;
@@ -32,6 +105,34 @@ using namespace ::scl::hash;
 // ============================================================================
 
 /**
+ * @test The concept byte_hasher holds for a type whose constant call operator takes
+ *       a std::string_view and returns its result type, and for no type that lacks that call
+ *       operator. A key of such a hasher is built only from a range the hasher takes, and its
+ *       constructor is not noexcept where creating the hasher can throw.
+ */
+TEST(KeyTypeTest, ByteHasherAsksForACallOnText)
+{
+    STATIC_EXPECT_TRUE(::scl::hash::concepts::byte_hasher<length_hasher>);
+    STATIC_EXPECT_FALSE(::scl::hash::concepts::byte_hasher<hasher_without_call>);
+    STATIC_EXPECT_FALSE(::scl::hash::concepts::byte_hasher<hasher_with_other_result>);
+    STATIC_EXPECT_FALSE(::scl::hash::concepts::byte_hasher<hasher_with_mutable_call>);
+    STATIC_EXPECT_TRUE((key_of_hasher_takes<length_hasher, ::std::string_view>));
+    STATIC_EXPECT_FALSE((key_of_hasher_takes<length_hasher, ::std::array<char, 5> const &>));
+    STATIC_EXPECT_TRUE(noexcept(key<length_hasher>{"four"sv}));
+    STATIC_EXPECT_FALSE(noexcept(key<throwing_init_hasher>{"four"sv}));
+    STATIC_EXPECT_EQ(key<length_hasher>{"four"sv}.value, 4U);
+}
+
+/**
+ * @test The class template argument of a key built from a range is deduced as the default hasher.
+ */
+TEST(KeyTypeTest, ClassTemplateArgumentIsDeduced)
+{
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(key{"start"sv}), key<>>));
+    STATIC_EXPECT_TRUE((::std::is_same_v<decltype(key{::std::string{"start"}}), key<>>));
+}
+
+/**
  * @test value_type is deduced from the hasher's return type.
  */
 TEST(KeyTypeTest, ValueTypeDeduction)
@@ -39,7 +140,7 @@ TEST(KeyTypeTest, ValueTypeDeduction)
     STATIC_EXPECT_TRUE((::std::is_same_v<key<fnv1a_hasher>::value_type, ::std::uint64_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<djb2_hasher>::value_type, ::std::uint64_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<sdbm_hasher>::value_type, ::std::uint64_t>));
-    STATIC_EXPECT_TRUE((::std::is_same_v<key<jenkins_ota_hasher>::value_type, ::std::uint32_t>));
+    STATIC_EXPECT_TRUE((::std::is_same_v<key<jenkins_one_at_a_time_hasher>::value_type, ::std::uint32_t>));
     STATIC_EXPECT_TRUE((::std::is_same_v<key<siphash_hasher<>>::value_type, ::std::uint64_t>));
 }
 
@@ -59,7 +160,7 @@ TEST(KeyTypeTest, ValueMatchesHasherFreeFunction)
     STATIC_EXPECT_EQ(key<fnv1a_hasher>{"hello"sv}.value, fnv1a("hello"sv));
     STATIC_EXPECT_EQ(key<djb2_hasher>{"hello"sv}.value, djb2("hello"sv));
     STATIC_EXPECT_EQ(key<sdbm_hasher>{"hello"sv}.value, sdbm("hello"sv));
-    STATIC_EXPECT_EQ(key<jenkins_ota_hasher>{"hello"sv}.value, jenkins_ota("hello"sv));
+    STATIC_EXPECT_EQ(key<jenkins_one_at_a_time_hasher>{"hello"sv}.value, jenkins_one_at_a_time("hello"sv));
     STATIC_EXPECT_EQ(key<siphash_hasher<>>{"hello"sv}.value, siphash("hello"sv));
 }
 
@@ -103,11 +204,23 @@ TEST(KeyDefaultTest, ImplicitConversionToValueType)
 }
 
 /**
+ * @test std::hash of a key returns the value of the key converted to std::size_t, in constant
+ *       evaluation too.
+ */
+TEST(KeyDefaultTest, StdHashReturnsTheValue)
+{
+    constexpr key<> k{"std_hash"sv};
+    STATIC_EXPECT_EQ(::std::hash<key<>>{}(k), static_cast<::std::size_t>(k.value));
+    STATIC_EXPECT_EQ(
+        ::std::hash<key<jenkins_one_at_a_time_hasher>>{}(key<jenkins_one_at_a_time_hasher>{"std_hash"sv}),
+        static_cast<::std::size_t>(jenkins_one_at_a_time("std_hash"sv)));
+}
+
+/**
  * @test std::hash partial specialisation — same instance hashes consistently.
  */
 TEST(KeyDefaultTest, StdHashDeterministic)
 {
-    // std::hash<integral>::operator() is not required to be constexpr by the standard.
     ::std::hash<key<>> const h{};
     key<> const k{"std_hash"sv};
     EXPECT_EQ(h(k), h(k));
@@ -200,7 +313,7 @@ TEST(KeyCrossAlgorithmTest, EveryHasherAgreesOnTwoSpellings)
     STATIC_EXPECT_EQ(key<fnv1a_hasher>{"hello"sv}, key<fnv1a_hasher>{held});
     STATIC_EXPECT_EQ(key<djb2_hasher>{"hello"sv}, key<djb2_hasher>{held});
     STATIC_EXPECT_EQ(key<sdbm_hasher>{"hello"sv}, key<sdbm_hasher>{held});
-    STATIC_EXPECT_EQ(key<jenkins_ota_hasher>{"hello"sv}, key<jenkins_ota_hasher>{held});
+    STATIC_EXPECT_EQ(key<jenkins_one_at_a_time_hasher>{"hello"sv}, key<jenkins_one_at_a_time_hasher>{held});
     STATIC_EXPECT_EQ(key<siphash_hasher<>>{"hello"sv}, key<siphash_hasher<>>{held});
 }
 

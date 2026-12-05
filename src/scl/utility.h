@@ -98,7 +98,7 @@
  * - **Flags** (@ref scl_utility_flags) — a set of enumeration values with set algebra,
  *   set predicates, and a bidirectional range over the values it holds.
  * - **Hash** (@ref scl_utility_hash) — non-cryptographic hashes (fnv1a, djb2, sdbm,
- *   jenkins_ota, siphash) and key, a strongly-typed hash value usable as a case label,
+ *   jenkins_one_at_a_time, siphash) and key, a strongly-typed hash value usable as a case label,
  *   a container key and a non-type template parameter.
  * - **Hierarchy** (@ref scl_utility_hierarchy) — parent-child trees: node, tree with
  *   observer notifications, observer_tuple, and relationship algorithms reachable

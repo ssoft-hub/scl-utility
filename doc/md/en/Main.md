@@ -99,11 +99,12 @@ included, and a value of an enumeration type as `Type::N`.
 
 [To the group](runtime/index.md)
 
-### Hash — non-cryptographic hash utilities
+### Hash - hash values of bytes
 
-| Component | Header | Description |
-|-----------|--------|-------------|
-| [key](hash/key.md) | `<scl/utility/hash.h>` | Strongly-typed hash value; usable as switch label, map key, and NTTP |
+The group holds hash functions over ranges of bytes and a class template whose object holds a hash
+value.
+
+[To the group](hash/index.md)
 
 ### Flags - set of enumeration values
 
@@ -129,8 +130,8 @@ The group holds templates for working with types and expressions while the progr
 
 ## Quick start
 
-Six programs, one per topic that reads in a few lines. Each is compiled as an example, so
-what follows is the code that builds, not a paraphrase of it.
+One program per topic that reads in a few lines. Each is compiled as an example, so what follows
+is the code that builds, not a paraphrase of it.
 
 Names of types and enumerators at compile time, without RTTI
 ([`example/quick_start/meta`](../../../example/quick_start/meta/quick_start_meta_example.cpp)):
@@ -168,11 +169,11 @@ A string as a `switch` label and as a template parameter
 #include <iostream>
 #include <string_view>
 
-using namespace ::std::string_view_literals;
+using namespace std::string_view_literals;
 
-using ::scl::hash::key;
+using scl::hash::key;
 
-int code_of(::std::string_view command)
+int code_of(std::string_view command)
 {
     switch (key<>{command})
     {
@@ -192,7 +193,7 @@ static_assert(is_start<key<>{"start"sv}>);
 
 int main()
 {
-    ::std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
+    std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
 }
 ```
 

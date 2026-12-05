@@ -101,11 +101,12 @@ target_link_libraries(your_target PRIVATE scl::utility)
 
 [К группе](runtime/index.md)
 
-### Hash — некриптографические хеш-утилиты
+### Hash - хеш-значения байтов
 
-| Компонент | Заголовок | Описание |
-|-----------|-----------|----------|
-| [key](hash/key.md) | `<scl/utility/hash.h>` | Строго типизированное хеш-значение: метка switch, ключ контейнера, NTTP |
+В группе собраны хеш-функции для диапазонов байтов и шаблон класса, объект которого хранит
+хеш-значение.
+
+[К группе](hash/index.md)
 
 ### Flags - множество значений перечисления
 
@@ -132,7 +133,7 @@ target_link_libraries(your_target PRIVATE scl::utility)
 
 ## Быстрый старт
 
-Шесть программ, по одной на тему, которая читается в несколько строк. Каждая собирается как
+По одной программе на тему, которая читается в несколько строк. Каждая программа собирается как
 пример, поэтому ниже приведён код, который компилируется, а не его пересказ.
 
 Имена типов и констант перечислений на этапе компиляции, без RTTI
@@ -171,11 +172,11 @@ int main()
 #include <iostream>
 #include <string_view>
 
-using namespace ::std::string_view_literals;
+using namespace std::string_view_literals;
 
-using ::scl::hash::key;
+using scl::hash::key;
 
-int code_of(::std::string_view command)
+int code_of(std::string_view command)
 {
     switch (key<>{command})
     {
@@ -195,7 +196,7 @@ static_assert(is_start<key<>{"start"sv}>);
 
 int main()
 {
-    ::std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
+    std::cout << code_of("start") << code_of("stop") << code_of("pause") << '\n'; // 120
 }
 ```
 

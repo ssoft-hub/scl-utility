@@ -2,7 +2,7 @@
 
 /**
  * @file sdbm.h
- * @brief SDBM hash algorithm, 64-bit.
+ * @brief SDBM hash of 64 bits.
  * @ingroup scl_utility_hash
  */
 
@@ -17,66 +17,34 @@
 namespace scl::hash
 {
     /**
-     * @brief Computes an SDBM 64-bit hash over a byte range.
+     * @brief Computes the SDBM hash value of 64 bits over a range of bytes.
      * @ingroup scl_utility_hash
      *
-     * Implements the SDBM hash algorithm (originating from the sdbm database
-     * library). For each element @c c:
-     * @code
-     *   h = static_cast<std::uint8_t>(c) + (h << 6) + (h << 16) - h;
-     * @endcode
+     * The function computes `h = byte + (h << 6) + (h << 16) - h` for each byte of @p range. It
+     * runs both at run time and in constant evaluation, and throws nothing where traversing
+     * @p range throws nothing.
      *
-     * SDBM is known for good distribution across short keys and is widely
-     * used in database and compiler applications.
+     * An empty range leaves @p h unchanged. Passing the value of a previous call as @p h continues
+     * that call, so two ranges hashed one after the other give the value of the two joined.
      *
-     * The function is `constexpr`, allowing compile-time hash computation.
+     * @snippet hash/sdbm/hash_sdbm_example.cpp hash
+     * @snippet hash/sdbm/hash_sdbm_example.cpp chain
      *
-     * @note **Chaining:** pass the result of a previous call as @p h:
-     *       @code
-     *       #include <scl/utility/hash/sdbm.h>
-     *
-     *       #include <cstdint>
-     *       #include <string_view>
-     *
-     *       using namespace std::string_view_literals;
-     *
-     *       std::uint64_t chained()
-     *       {
-     *           auto const h = scl::hash::sdbm("foo"sv);
-     *           return scl::hash::sdbm("bar"sv, h);   // == sdbm("foobar"sv)
-     *       }
-     *       @endcode
-     *
-     * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range
-     *                of trivially copyable non-empty elements one byte wide that is not a
-     *                bounded array.
-     *                `std::string_view`, `std::string`, `std::span<std::byte>` and a byte
-     *                vector are such types.
-     * @param  range  Input range to hash.
-     * @note   The bytes the range spans are the bytes hashed, and an array is refused.
-     *         The caller should name the bytes with a `std::string_view` object - `"text"sv` is
-     *         one -
-     *         or with a `std::span` object. See @ref scl::hash::concepts::hashable_range for
-     *         the reason and for what naming a partly filled buffer takes.
-     * @param  h      Initial hash value. Defaults to `0`.
-     * @return 64-bit SDBM hash value of the input range.
-     *
-     * @par Compile-time example
-     * @code
-     * #include <scl/utility/hash/sdbm.h>
-     *
-     * #include <string_view>
-     *
-     * using namespace std::string_view_literals;
-     *
-     * constexpr auto h = scl::hash::sdbm("hello"sv);
-     * static_assert(h != 0);
-     * @endcode
+     * @tparam Range  Type of the range, satisfying the concept
+     *                @ref scl::hash::concepts::hashable_range.
+     * @param  range  Range of bytes to hash. A bounded array is refused for the reason the concept
+     *                @ref scl::hash::concepts::hashable_range gives.
+     * @param  h      Initial value, by default `0`.
+     * @return The hash value.
      */
     template <::scl::hash::concepts::hashable_range Range>
     [[nodiscard]]
     constexpr ::std::uint64_t sdbm(Range && range, ::std::uint64_t h = 0ull)
-        noexcept(::scl::hash::detail::nothrow_traversable<Range>)
+#ifdef SCL_DOXYGEN
+        noexcept(see below)
+#else
+        noexcept(::scl::hash::detail::concepts::nothrow_traversable<Range>)
+#endif
     {
         for (::std::ranges::range_value_t<Range> const c :
             ::scl::hash::detail::read_only(::std::forward<Range>(range)))
@@ -86,8 +54,11 @@ namespace scl::hash
     }
 
     /**
-     * @brief Callable wrapper around @ref sdbm for use with @ref scl::hash::key.
+     * @brief Function object that computes @ref scl::hash::sdbm for the class template
+     *        @ref scl::hash::key.
      * @ingroup scl_utility_hash
+     *
+     * @snippet hash/sdbm/hash_sdbm_example.cpp hasher
      */
     struct sdbm_hasher
     {
@@ -110,16 +81,19 @@ namespace scl::hash
 
 /**
  * @typedef scl::hash::sdbm_hasher::result_type
- * @brief Hash value type produced by this hasher — `std::uint64_t`.
+ * @brief Type of the hash value, `std::uint64_t`.
  */
 
 /**
  * @fn scl::hash::sdbm_hasher::operator()(Range && range) const
- * @brief Hashes @p range with @ref scl::hash::sdbm and its default seed.
+ * @brief Returns @ref scl::hash::sdbm of @p range with the default initial value.
  *
- * @tparam Range  Any type satisfying @ref scl::hash::concepts::hashable_range - a range of
- *                trivially copyable non-empty elements one byte wide that is not a bounded
- *                array.
- * @param  range  Input range to hash.
- * @return 64-bit sdbm hash value of @p range.
+ * The operator throws nothing where @ref scl::hash::sdbm throws nothing for @p range.
+ *
+ * @snippet hash/sdbm/hash_sdbm_example.cpp hasher
+ *
+ * @tparam Range  Type of the range, satisfying the concept
+ *                @ref scl::hash::concepts::hashable_range.
+ * @param  range  Range of bytes to hash.
+ * @return The hash value of @p range.
  */

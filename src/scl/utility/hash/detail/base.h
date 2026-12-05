@@ -3,6 +3,7 @@
 /**
  * @file base.h
  * @brief Shared input preparation for the ScL hash functions.
+ * @internal
  * @ingroup scl_utility_hash
  */
 
@@ -16,20 +17,26 @@
 #include <type_traits>
 #include <utility>
 
-namespace scl::hash::detail
+namespace scl::hash::detail::concepts
 {
     /**
-     * Satisfied when the five operations a range-for over @p Range performs, and the
-     * conversion of a reference to the element type it reads by, all throw nothing. The rest
-     * is excluded by the constraints standing beside this one on the same declaration, where
-     * the concept std::ranges::range makes destroying an iterator or a sentinel nothrow and
-     * the concept byte_element makes copying or destroying an element nothrow.
+     * @brief Satisfied when a range-for loop over @p Range throws nothing.
+     * @internal
+     * @ingroup scl_utility_hash
      *
-     * The two accesses are weighed through the customisation point objects std::ranges::begin
-     * and std::ranges::end, which carry a decay-copy of what they answer. A standard library
-     * reading that copy into the specification answers false for an iterator whose move can
-     * throw, where the loop initialises from a prvalue and moves nothing, so this concept
-     * answers the stricter of the two readings.
+     * The loop calls `std::ranges::begin` and `std::ranges::end`, compares the iterator with
+     * the sentinel, increments and dereferences the iterator, and converts the reference to
+     * the element type. The concept requires each of these operations to be `noexcept`. Destroying
+     * an iterator or a sentinel throws nothing because the concept `std::ranges::range` requires
+     * it, and copying or destroying an element throws nothing because the concept
+     * @ref scl::hash::concepts::byte_element stands beside this one on every declaration.
+     *
+     * The customisation point objects `std::ranges::begin` and `std::ranges::end` return
+     * a decay-copy of the iterator. A standard library that counts that copy in their specification
+     * reports `false` for an iterator whose move constructor can throw, although the loop moves
+     * nothing, so the concept follows the stricter of the two readings.
+     *
+     * @tparam Range  Range to check.
      */
     template <typename Range>
     concept nothrow_iterable = ::std::ranges::range<Range> &&
@@ -54,45 +61,84 @@ namespace scl::hash::detail
         };
 
     /**
-     * Satisfied when @p Range can be traversed through a reference to a constant, and its
-     * element is the same one when it is. A range answering a wider element to a constant
-     * traversal than to a mutable one is left to the mutable one, because the constraint that
-     * accepted it weighed the mutable element, and the loop reads by that element type, so
-     * a wider one would reach the hash value narrowed to it.
+     * @brief Satisfied when @p Range can be traversed through a constant reference with the same
+     *        element type.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * A range whose constant traversal yields a wider element than its mutable traversal does not
+     * satisfy the concept. The constraint that accepted the range checked the mutable element, and
+     * the loop converts every element to that type, so a wider element would reach the hash value
+     * narrowed.
+     *
+     * @tparam Range  Range to check.
      */
     template <typename Range>
     concept same_element_as_const = ::std::ranges::range<Range const> &&
         ::std::same_as<::std::ranges::range_value_t<Range const>, ::std::ranges::range_value_t<Range>>;
+} // namespace scl::hash::detail::concepts
 
+namespace scl::hash::detail
+{
     /**
-     * Answers @p range through a reference to a constant where the range admits one, and as it
-     * stands where it does not. A container whose copies share one buffer separates that
-     * buffer on a read through a non-constant reference, and a hash function only reads. What an accepted range hands out is its own business: a view over a
-     * mutable object reaches that object mutably however the view itself is qualified.
+     * @brief Returns @p range as a constant reference where its element type stays the same, and
+     *        unchanged otherwise.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * A container whose copies share one buffer makes its own copy of the buffer when it is read
+     * through a non-constant reference. A hash function only reads, so it reads through a constant
+     * reference wherever the range allows it. A view over a mutable object still reaches that
+     * object mutably, however the view itself is qualified.
+     *
+     * @tparam Range  Type of the range.
+     * @param  range  Range to read.
+     * @return @p range as a constant reference, or @p range forwarded unchanged.
      */
     template <typename Range>
     [[nodiscard]]
     constexpr decltype(auto) read_only(Range && range) noexcept
     {
-        if constexpr (::scl::hash::detail::same_element_as_const<::std::remove_reference_t<Range>>)
+        if constexpr (::scl::hash::detail::concepts::same_element_as_const<::std::remove_reference_t<Range>>)
             return ::std::as_const(range);
         else
             return ::std::forward<Range>(range);
     }
+} // namespace scl::hash::detail
 
-    /// Satisfied when a hash function traversing @p Range as the function template @ref read_only
-    /// hands it throws nothing.
-    template <typename Range>
-    concept nothrow_traversable = ::scl::hash::detail::nothrow_iterable<
-        decltype(::scl::hash::detail::read_only(::std::declval<Range &&>()))>;
-
+namespace scl::hash::detail::concepts
+{
     /**
-     * Answers a named @p range as @ref read_only hands it over, and a temporary as it
-     * stands. Routing a temporary through @ref read_only would hand the range
-     * adaptor object `std::views::all` a reference to a constant, from which that adaptor builds
-     * an object of the class template `std::ranges::ref_view` onto an object that dies with the
-     * full expression. Handed the temporary as an rvalue, the same adaptor builds an object of
-     * the class template `std::ranges::owning_view`, which keeps the source alive. The owned source is then traversed by the constant cursor.
+     * @brief Satisfied when a hash function traverses @p Range without throwing.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * A hash function traverses the range that @ref scl::hash::detail::read_only returns for it.
+     *
+     * @tparam Range  Type of the argument of the hash function.
+     */
+    template <typename Range>
+    concept nothrow_traversable = ::scl::hash::detail::concepts::nothrow_iterable<
+        decltype(::scl::hash::detail::read_only(::std::declval<Range &&>()))>;
+} // namespace scl::hash::detail::concepts
+
+namespace scl::hash::detail
+{
+    /**
+     * @brief Returns a named @p range as @ref scl::hash::detail::read_only returns it, and
+     *        a temporary unchanged.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * The range adaptor object `std::views::all` builds a `std::ranges::ref_view` over a constant
+     * reference, and over a temporary that view dangles after the full expression. Given
+     * the temporary as an rvalue, the adaptor builds a `std::ranges::owning_view`, which keeps
+     * the source alive, so a temporary is passed through unchanged.
+     *
+     * @tparam Range  Type of the range.
+     * @param  range  Range to view.
+     * @return @p range read through @ref scl::hash::detail::read_only when it is an lvalue, and
+     *         @p range forwarded unchanged otherwise.
      */
     template <typename Range>
     [[nodiscard]]
@@ -104,12 +150,27 @@ namespace scl::hash::detail
             return ::std::forward<Range>(range);
     }
 
-    /// The view the function template @ref scl::hash::byte_view builds on, for a source of
-    /// type @p Range.
+    /**
+     * @brief The view the function template @ref scl::hash::byte_view builds over a source of type
+     *        @p Range.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Range  Type of the source.
+     */
     template <typename Range>
     using viewed_source_t =
         ::std::views::all_t<decltype(::scl::hash::detail::view_source(::std::declval<Range &&>()))>;
 
+    /**
+     * @brief Returns the bits of a one-byte @p value as `std::uint8_t`.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Element  Type of the element.
+     * @param  value    Element to convert.
+     * @return The bits of @p value.
+     */
     template <::scl::hash::concepts::byte_element Element>
     [[nodiscard]]
     SCL_FORCE_INLINE
@@ -119,8 +180,17 @@ namespace scl::hash::detail
     }
 
     /**
-     * Answers the bits of @p value as an unsigned integer of the element's own width, which is
-     * what a cursor hands out one byte at a time, least significant first.
+     * @brief Returns the bits of @p value as an unsigned integer of the width of @p Element.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * The function template @ref scl::hash::byte_view reads the result one byte at a time,
+     * the least significant byte first. The trait `std::make_unsigned_t` maps an enumeration to
+     * an unsigned integer type of the same width.
+     *
+     * @tparam Element  Type of the element.
+     * @param  value    Element to convert.
+     * @return The bits of @p value.
      */
     template <::scl::hash::concepts::integer_element Element>
     [[nodiscard]]
@@ -128,18 +198,18 @@ namespace scl::hash::detail
     constexpr auto element_bits(Element const value) noexcept
     {
         if constexpr (sizeof(Element) == 1)
-        {
             return ::scl::hash::detail::as_byte(value);
-        }
         else
-        {
-            // The trait std::make_unsigned_t takes an enumeration to the unsigned counterpart
-            // of its underlying type.
             return static_cast<::std::make_unsigned_t<Element>>(value);
-        }
     }
 
-    /// The type @ref element_bits answers for @p Element.
+    /**
+     * @brief The type @ref scl::hash::detail::element_bits returns for @p Element.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Element  Type of the element.
+     */
     template <typename Element>
     using element_bits_t = decltype(::scl::hash::detail::element_bits(::std::declval<Element>()));
 } // namespace scl::hash::detail
