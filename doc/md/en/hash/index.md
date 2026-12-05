@@ -48,6 +48,26 @@ time, so a key drawn while the program runs is passed straight to the function `
 value of an object of the type `scl::hash::key<>` is computed under the key `siphash_default_key`,
 which is known to everyone, so no such protection is given by that object.
 
+## Values across versions
+
+The hash value of every function of the group for the same arguments, that is the bytes, the secret
+key and the initial value, is part of the contract of the function and changes neither from one
+version of the module to another nor from one platform to another. So a hash value stored on disk or
+sent over a network keeps its meaning. An object of the class template `key` with a function object
+of the group holds the value of that function object, so its value does not change either. In the
+specialisation `std::hash<scl::hash::key<Hasher>>` the value is converted to the type `std::size_t`,
+whose width depends on the platform, so this promise does not cover its result.
+
+## Value during compilation
+
+The hash value of a text known at compile time, such as `"start"sv`, is computed at compile time
+wherever a constant is required, such as in the initialiser of a `constexpr` variable, in a `case`
+label and in a template argument. Outside a constant context a hash value is computed at compile
+time only where the compiler folds that computation. Whether it does depends on the compiler, on the
+hash function and on whether the hash value is computed by a call of the function or by building a
+key. In an optimised release build of MSVC every such hash value is computed at run time, so a value
+required at compile time should be computed in a constant context.
+
 ## Documentation of the group
 
 ### Concepts

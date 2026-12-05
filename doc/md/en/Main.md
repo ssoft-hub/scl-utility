@@ -14,6 +14,14 @@ extraction, preprocessor utilities and extended type traits.
 - CMake 3.23+, and only to build the tests, the examples, or an installed package — using
   the headers needs no build step
 
+## What the interface covers
+
+The interface of the module covers the names it declares and the results of using them. Taking
+the address of a function, a member function or a function template of the module and naming
+explicitly a template argument that a call deduces from its arguments are not part of it. A later
+version may therefore add a parameter with a default value or an overload to such a function, as
+long as every call that compiled before still compiles and keeps its result.
+
 ## Installation
 
 The module is header-only: putting its `src` on the include path is enough.
