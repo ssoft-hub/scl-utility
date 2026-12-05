@@ -212,4 +212,86 @@ namespace scl::hash::detail
      */
     template <typename Element>
     using element_bits_t = decltype(::scl::hash::detail::element_bits(::std::declval<Element>()));
+
+    /**
+     * @brief The range a view of @p View traverses: the container under a `std::ranges::ref_view`
+     *        or a `std::ranges::owning_view`, and @p View itself otherwise.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * The standard declares the functions `begin` and `end` of these two views without `noexcept`,
+     * though each only calls the function of its container, so the guarantee of a traversal is read
+     * from the container.
+     *
+     * @tparam View  Type of the view, constant where it is traversed through a reference to
+     *               a constant.
+     */
+    template <typename View>
+    struct traversed_range
+    {
+        using type = View;
+    };
+
+    /**
+     * @brief The container under a `std::ranges::ref_view`, which the view refers to.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Range  Type of the container.
+     */
+    template <typename Range>
+    struct traversed_range<::std::ranges::ref_view<Range>>
+    {
+        using type = Range;
+    };
+
+    /**
+     * @brief The container under a constant `std::ranges::ref_view`, which the view still refers to
+     *        as it is.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Range  Type of the container.
+     */
+    template <typename Range>
+    struct traversed_range<::std::ranges::ref_view<Range> const>
+    {
+        using type = Range;
+    };
+
+    /**
+     * @brief The container a `std::ranges::owning_view` owns.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Range  Type of the container.
+     */
+    template <typename Range>
+    struct traversed_range<::std::ranges::owning_view<Range>>
+    {
+        using type = Range;
+    };
+
+    /**
+     * @brief The container a constant `std::ranges::owning_view` owns, traversed as a constant.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam Range  Type of the container.
+     */
+    template <typename Range>
+    struct traversed_range<::std::ranges::owning_view<Range> const>
+    {
+        using type = Range const;
+    };
+
+    /**
+     * @brief The type @ref scl::hash::detail::traversed_range gives for @p View.
+     * @internal
+     * @ingroup scl_utility_hash
+     *
+     * @tparam View  Type of the view.
+     */
+    template <typename View>
+    using traversed_range_t = ::scl::hash::detail::traversed_range<View>::type;
 } // namespace scl::hash::detail

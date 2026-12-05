@@ -74,6 +74,8 @@ static_assert(scl::hash::fnv1a(scl::hash::byte_view("start"sv)) == scl::hash::fn
   example, the containers `std::list` and `std::forward_list` and a filtered view are taken.
 - **Size.** The size of the view is known where the size of the source is known.
 - **Constness.** The view can be traversed through a constant reference where the source can.
+- **Exceptions while traversing.** Traversing the view throws no exception where traversing the
+  source throws none, so a hash function over such a view throws none either.
 - **Exceptions on creation.** The function `byte_view` throws no exception where the call
   `std::views::all(std::forward<Range>(range))` and moving its result throw none.
 

@@ -89,7 +89,7 @@ namespace scl::hash
                         if (!(m_position == m_last))
                             m_remaining = ::scl::hash::detail::element_bits(element_type(*m_position));
                     }
-                    else
+                    else if constexpr (byte_range::element_width > 1)
                     {
                         m_remaining = static_cast<bits_type>(m_remaining >> 8U);
                     }
@@ -133,6 +133,14 @@ namespace scl::hash
         private:
             static constexpr ::std::size_t element_width = sizeof(element_type);
 
+            using traversed_type = ::scl::hash::detail::traversed_range_t<source_type>;
+
+            static constexpr bool nothrow_start =
+                noexcept(::std::ranges::begin(::std::declval<traversed_type &>())) &&
+                noexcept(::std::ranges::end(::std::declval<traversed_type &>())) &&
+                noexcept(cursor{::std::declval<::std::ranges::iterator_t<source_type>>(),
+                    ::std::declval<::std::ranges::sentinel_t<source_type>>()});
+
             Base m_source{};
 
         public:
@@ -144,16 +152,14 @@ namespace scl::hash
             {}
 
             [[nodiscard]]
-            constexpr auto begin() noexcept(
-                noexcept(cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)}))
+            constexpr auto begin() noexcept(nothrow_start)
                 requires(!::scl::hash::detail::concepts::same_element_as_const<Base>)
             {
                 return cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)};
             }
 
             [[nodiscard]]
-            constexpr auto begin() const noexcept(
-                noexcept(cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)}))
+            constexpr auto begin() const noexcept(nothrow_start)
                 requires(::scl::hash::detail::concepts::same_element_as_const<Base>)
             {
                 return cursor{::std::ranges::begin(m_source), ::std::ranges::end(m_source)};
