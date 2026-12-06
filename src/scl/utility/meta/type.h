@@ -116,14 +116,14 @@ namespace scl::detail
         char const second = ::scl::detail::char_or_null_at(str, 1);
         char const third = ::scl::detail::char_or_null_at(str, 2);
         if (first == '-')
-            return second != '>' ? 0 : third == '*' ? 3 : 2;
+            return second != '>' ? 0U : third == '*' ? 3U : 2U;
         if (first != '<' && first != '>')
-            return 0;
+            return 0U;
         if (second == '=')
-            return first == '<' && third == '>' ? 3 : 2;
+            return first == '<' && third == '>' ? 3U : 2U;
         if (second == first)
-            return third == '=' ? 3 : 2;
-        return 1;
+            return third == '=' ? 3U : 2U;
+        return 1U;
     }
 
     // Where the keyword operator opens when the character at an index belongs to an angle-bracket
