@@ -11,7 +11,7 @@
 #include <iostream>
 
 //! [types]
-void start() {}
+static void start() {}
 
 namespace app
 {
