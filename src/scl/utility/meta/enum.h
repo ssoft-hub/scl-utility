@@ -22,7 +22,7 @@ namespace scl::detail
     template <::scl::concepts::enum_type auto V>
     constexpr ::std::string_view enum_name_pattern_text() noexcept
     {
-#ifdef _MSC_VER
+#if defined(_MSC_VER) && !defined(__clang__)
         return __FUNCSIG__;
 #else
         return __PRETTY_FUNCTION__;
