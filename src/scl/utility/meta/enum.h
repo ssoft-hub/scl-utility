@@ -95,10 +95,8 @@ namespace scl
 
         constexpr auto result = text.substr(prefix_length, text.length() - prefix_length - suffix_length);
 
-        if constexpr (!::scl::detail::names_constant(result))
-            return {};
-        else
-            return result;
+        constexpr bool named = ::scl::detail::names_constant(result);
+        return named ? result : ::std::string_view{};
     }
 
     /**
@@ -120,10 +118,7 @@ namespace scl
     {
         constexpr auto result = ::scl::enum_name<V>();
         constexpr auto pos = result.find_last_of(':');
-        if constexpr (pos != ::std::string_view::npos)
-            return result.substr(pos + 1);
-        else
-            return result;
+        return result.substr(pos == ::std::string_view::npos ? 0 : pos + 1);
     }
 
 } // namespace scl
