@@ -48,6 +48,9 @@ namespace TuLocalNs
         }
     };
 
+    template <::std::size_t N>
+    FixedString(char const (&)[N]) -> FixedString<N>;
+
     template <FixedString S>
     struct StringTag
     {};

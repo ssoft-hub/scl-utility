@@ -1,5 +1,6 @@
 #include <gtest_utils.h>
 
+#include <meta/type_key_boundary_shared.h>
 #include <meta/type_key_shared_type.h>
 
 #include <scl/utility/meta/type_key.h>
@@ -13,9 +14,6 @@ namespace
     struct BoundaryDuck
     {};
 } // namespace
-
-::scl::type_key const & boundary_shared_duck_key() noexcept;
-::scl::type_key const & boundary_shared_goose_key() noexcept;
 
 /**
  * @test Verify an external named type produces equal keys on both sides of a

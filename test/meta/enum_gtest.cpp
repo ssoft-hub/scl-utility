@@ -151,7 +151,7 @@ TEST(MetaEnumTest, ValueWithoutConstantHasNoName)
 {
     STATIC_EXPECT_TRUE(::scl::enum_name<Namespace::Color{42}>().empty());
     STATIC_EXPECT_TRUE(::scl::enum_name<Namespace::Color{-3}>().empty());
-    STATIC_EXPECT_TRUE(::scl::enum_name<Namespace::Fixed{7}>().empty());
+    STATIC_EXPECT_TRUE(::scl::enum_name<static_cast<Namespace::Fixed>(7)>().empty());
     STATIC_EXPECT_TRUE(::scl::enum_name<Namespace::Wide{-9000000000LL}>().empty());
     STATIC_EXPECT_TRUE(::scl::enum_name<Hidden{5}>().empty());
     STATIC_EXPECT_TRUE(::scl::enum_name<Namespace::Switch{true}>().empty());

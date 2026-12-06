@@ -328,6 +328,9 @@ namespace
         }
     };
 
+    template <::std::size_t Size>
+    Text(char const (&)[Size]) -> Text<Size>;
+
     template <Text Value>
     struct TextArg
     {

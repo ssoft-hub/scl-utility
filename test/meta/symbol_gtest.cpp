@@ -15,6 +15,10 @@ namespace Outside
 
 namespace Namespace
 {
+    void initialize();
+    extern int variable;
+    void quiet() noexcept;
+
     void initialize() {}
 
     int variable;
@@ -57,6 +61,8 @@ namespace Namespace
         explicit operator int() const { return 0; }
 
         static void shutdown() {}
+
+        virtual ~Processor() = default;
     };
 
     int Processor::count = 0;
@@ -82,11 +88,15 @@ namespace Namespace
     struct Left
     {
         virtual void left() {}
+
+        virtual ~Left() = default;
     };
 
     struct Right
     {
         virtual void right() {}
+
+        virtual ~Right() = default;
     };
 
     struct Both
@@ -105,6 +115,8 @@ namespace Namespace
     struct Shared
     {
         virtual void shared() {}
+
+        virtual ~Shared() = default;
     };
 
     struct Derived : virtual Shared
