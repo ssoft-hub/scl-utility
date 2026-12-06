@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - [hash] Accepted one-byte elements, a non-`const` view and, in `djb2` and `sdbm`, a sentinel end
 - [hash] Made `std::hash` of `key` return the value of the key, in constant evaluation too
 - [meta] Fixed the names `enum_name`, `type_short_name`, `symbol_name` and their short forms give
+- [meta] Kept `type.h` and `enum.h` free of warnings at each compiler's highest warning level
 - [preprocessor] Made the counter take a tag of any type or with commas, and yield a plain value
 - [type_traits] Accepted a union in `member_function_like_t` and the exact method form
 - [type_traits] Made `is_detected_exact` and `is_detected_convertible` false on a failed detection
