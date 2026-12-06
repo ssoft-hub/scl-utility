@@ -177,15 +177,14 @@ namespace scl::detail
             (::scl::detail::operator_symbol_char(::scl::detail::char_or_null_at(str, start - 1)) ||
                 ::scl::detail::char_or_null_at(str, start - 1) == ' '))
             --start;
-        ::scl::detail::symbol_run const plain{
-            .plain_angles_from = start, .keyword_at = ::std::string_view::npos, .glued = false};
         auto const head = str.substr(0, start);
-        if (!head.ends_with(::scl::detail::operator_keyword))
-            return plain;
-        auto const keyword_at = head.size() - ::scl::detail::operator_keyword.size();
-        if (keyword_at > 0 &&
-            ::scl::detail::identifier_char(::scl::detail::char_or_null_at(str, keyword_at - 1)))
-            return plain;
+        auto const keyword_at = head.ends_with(::scl::detail::operator_keyword)
+            ? head.size() - ::scl::detail::operator_keyword.size()
+            : ::std::string_view::npos;
+        if (keyword_at == ::std::string_view::npos ||
+            (keyword_at > 0 &&
+                ::scl::detail::identifier_char(::scl::detail::char_or_null_at(str, keyword_at - 1))))
+            return {.plain_angles_from = start, .keyword_at = ::std::string_view::npos, .glued = false};
         auto const symbol = str.find_first_not_of(' ', start);
         auto const length = ::scl::detail::angle_operator_length(str.substr(symbol));
         auto const spelled = str.substr(symbol, length);
