@@ -28,13 +28,6 @@
 
 namespace scl
 {
-    class any_argument;
-
-    template <::scl::concepts::object Type>
-    [[nodiscard]]
-    SCL_HOT
-    constexpr Type * any_cast(any_argument const * arg) noexcept;
-
     class any_argument : detail::any_base
     {
     public:
@@ -177,9 +170,6 @@ namespace scl
         // private inheritance would otherwise refuse that conversion.
         friend class ::scl::detail::any_base;
         friend struct ::scl::detail::any_handle_access;
-
-        template <::scl::concepts::object Type>
-        friend constexpr Type * scl::any_cast(any_argument const * arg) noexcept;
     };
 
     using any_arg = any_argument const &;
@@ -189,16 +179,18 @@ namespace scl
     SCL_HOT
     constexpr Type * any_cast(any_argument const * arg) noexcept
     {
+        using access = detail::any_handle_access;
+
         if (arg == nullptr) [[unlikely]]
             return nullptr;
-        if (!arg->binding_accepts(detail::any_qualifiers_of<Type &>()))
+        if (!access::binding_accepts(*arg, detail::any_qualifiers_of<Type &>()))
             return nullptr;
         if (::std::is_constant_evaluated())
             if (auto * const reached = detail::any_constant_referent<Type>(*arg))
                 return reached;
         // Through the view, not object(): for the std::any backing the stored address is
         // the box, and a cast must reach what is inside it.
-        any_view const view = arg->as_view();
+        any_view const view = access::as_view(*arg);
         auto const * reached = ::scl::any_cast<Type const>(&view);
         if (reached == nullptr)
             return nullptr;
