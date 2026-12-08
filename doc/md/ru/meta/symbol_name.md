@@ -42,7 +42,7 @@ namespace scl
 
 <!-- snippet: example/meta/symbol_name/meta_symbol_name_example.cpp types -->
 ```cpp
-void start() {}
+static void start() {}
 
 namespace app
 {

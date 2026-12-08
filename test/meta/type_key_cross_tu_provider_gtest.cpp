@@ -1,3 +1,4 @@
+#include <meta/type_key_cross_tu_provider.h>
 #include <meta/type_key_shared_type.h>
 
 #include <scl/utility/meta/type_key.h>

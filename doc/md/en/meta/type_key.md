@@ -99,8 +99,8 @@ namespace
 struct goose
 {};
 
-constexpr auto & duck_key = scl::type_key_of<duck>();
-constexpr auto & goose_key = scl::type_key_of<goose>();
+static constexpr auto & duck_key = scl::type_key_of<duck>();
+static constexpr auto & goose_key = scl::type_key_of<goose>();
 
 static_assert(duck_key == scl::type_key_of<duck>());
 static_assert(duck_key != goose_key);

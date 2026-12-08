@@ -1,5 +1,6 @@
 #include <gtest_utils.h>
 
+#include <meta/type_key_cross_tu_provider.h>
 #include <meta/type_key_shared_type.h>
 
 #include <scl/utility/meta/type_key.h>
@@ -28,26 +29,19 @@ namespace
     using cross_tu_member = TypeKeyShared::Holder<&CrossTuPointing::run>;
 
     constexpr ::scl::type_key arrow_copy = ::scl::type_key_of<TypeKeyShared::arrow_type>();
+
+    // A key read through a call in each translation unit, so that no evaluation at compile time
+    // hides which definition of type_key_of the linker kept.
+    ::scl::type_key const & cross_tu_local_arrow_key() noexcept
+    {
+        return ::scl::type_key_of<cross_tu_arrow>();
+    }
+
+    ::scl::type_key const & cross_tu_local_member_key() noexcept
+    {
+        return ::scl::type_key_of<cross_tu_member>();
+    }
 } // namespace
-
-::scl::type_key const & cross_tu_provider_duck_key() noexcept;
-::scl::type_key const & cross_tu_provider_goose_key() noexcept;
-::scl::type_key const & cross_tu_provider_arrow_copy() noexcept;
-::scl::type_key const & cross_tu_provider_arrow_key() noexcept;
-::scl::type_key const & cross_tu_provider_member_key() noexcept;
-::scl::type_key const & cross_tu_provider_nested_duck_key() noexcept;
-
-// A key read through a call in each translation unit, so that no evaluation at compile time hides
-// which definition of type_key_of the linker kept.
-::scl::type_key const & cross_tu_local_arrow_key() noexcept
-{
-    return ::scl::type_key_of<cross_tu_arrow>();
-}
-
-::scl::type_key const & cross_tu_local_member_key() noexcept
-{
-    return ::scl::type_key_of<cross_tu_member>();
-}
 
 /**
  * @test Verify same-named anonymous-namespace types from two translation
