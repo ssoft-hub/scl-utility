@@ -28,14 +28,6 @@
 
 namespace scl
 {
-    class any_mutable_view;
-
-    template <::scl::concepts::object Type, typename MutableView>
-    [[nodiscard]]
-    SCL_HOT
-    constexpr Type * any_cast(MutableView * view) noexcept
-        requires(::std::same_as<::std::remove_cv_t<MutableView>, any_mutable_view>);
-
     class any_mutable_view : detail::any_base
     {
     public:
@@ -131,10 +123,6 @@ namespace scl
         // private inheritance would otherwise refuse that conversion.
         friend class ::scl::detail::any_base;
         friend struct ::scl::detail::any_handle_access;
-
-        template <::scl::concepts::object Type, typename MutableView>
-        friend constexpr Type * scl::any_cast(MutableView * view) noexcept
-            requires(::std::same_as<::std::remove_cv_t<MutableView>, any_mutable_view>);
     };
 
     // The view type is deduced so that a cv-qualified handle binds at all; its qualification governs
@@ -145,9 +133,11 @@ namespace scl
     constexpr Type * any_cast(MutableView * view) noexcept
         requires(::std::same_as<::std::remove_cv_t<MutableView>, any_mutable_view>)
     {
+        using access = detail::any_handle_access;
+
         if (view == nullptr) [[unlikely]]
             return nullptr;
-        if (!view->binding_accepts(detail::any_qualifiers_of<Type &>()))
+        if (!access::binding_accepts(*view, detail::any_qualifiers_of<Type &>()))
             return nullptr;
         if (::std::is_constant_evaluated())
             if (auto * const reached = detail::any_constant_referent<Type>(*view))
@@ -155,7 +145,7 @@ namespace scl
 
         // Through the reading view, not object(): for the std::any backing the stored
         // address is the box, and a cast must reach what is inside it.
-        any_view const reading = view->as_view();
+        any_view const reading = access::as_view(*view);
         auto const * const reached = ::scl::any_cast<Type const>(&reading);
         if (reached == nullptr)
             return nullptr;

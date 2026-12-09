@@ -117,10 +117,6 @@ namespace scl
         // private inheritance would otherwise refuse that conversion.
         friend class ::scl::detail::any_base;
         friend struct ::scl::detail::any_handle_access;
-
-        template <::scl::concepts::object Type, typename View>
-        friend constexpr Type const * any_cast(View * view) noexcept
-            requires(::std::same_as<::std::remove_cv_t<View>, any_view>);
     };
 
     // View is deduced so that a cv-qualified handle binds at all; its qualification governs
@@ -132,13 +128,14 @@ namespace scl
         requires(::std::same_as<::std::remove_cv_t<View>, any_view>)
     {
         using bare = ::std::remove_cvref_t<Type>;
+        using access = detail::any_handle_access;
 
-        auto const * descriptor = (view != nullptr) ? view->descriptor() : nullptr;
+        auto const * descriptor = (view != nullptr) ? access::descriptor(*view) : nullptr;
         if (descriptor == nullptr) [[unlikely]]
             return nullptr;
         // Ahead of the std::any branch, which delegates to std::any_cast and so knows
         // nothing of this view's qualifiers.
-        if (!view->binding_accepts(detail::any_qualifiers_of<Type const &>()))
+        if (!access::binding_accepts(*view, detail::any_qualifiers_of<Type const &>()))
             return nullptr;
         // The referred-to type answers first, so a request for std::any stops at the box
         // rather than asking whether another one is nested inside it.
@@ -154,13 +151,13 @@ namespace scl
                     return static_cast<detail::any_anchored_descriptor<bare> const *>(descriptor)->referent;
 
                 if (descriptor->binding == detail::any_binding::holder)
-                    return detail::any_holder_object<bare>(view->held());
+                    return detail::any_holder_object<bare>(access::held(*view));
             }
 
-            [[likely]] return detail::erased_cast<Type const>(view->object());
+            [[likely]] return detail::erased_cast<Type const>(access::object(*view));
         }
 #if SCL_HAS_RTTI
-        if (auto const * boxed = view->std_any())
+        if (auto const * boxed = access::std_any(*view))
             return ::std::any_cast<bare>(boxed);
 #endif
         return nullptr;

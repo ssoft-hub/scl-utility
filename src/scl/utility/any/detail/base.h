@@ -344,8 +344,6 @@ namespace scl::detail
     template <typename Type>
     inline constexpr bool any_construction_tag_v<::std::in_place_type_t<Type>> = true;
 
-    // The one place an owner reads a handle. Both views befriend it rather than the owner,
-    // which is a template and would otherwise have to be befriended per instantiation.
     struct any_handle_access
     {
         template <typename Handle>
@@ -359,10 +357,40 @@ namespace scl::detail
         // typed and an address is not.
         template <typename Handle>
         [[nodiscard]]
-        static constexpr any_holder_base const * held(Handle const & handle) noexcept
+        static constexpr auto held(Handle & handle) noexcept
         {
             return handle.held();
         }
+
+        template <typename Handle>
+        [[nodiscard]]
+        static constexpr bool binding_accepts(Handle const & handle, any_qualifier requested) noexcept
+        {
+            return handle.binding_accepts(requested);
+        }
+
+        template <typename Handle>
+        [[nodiscard]]
+        static constexpr void const volatile * object(Handle const & handle) noexcept
+        {
+            return handle.object();
+        }
+
+        template <typename Handle>
+        [[nodiscard]]
+        static constexpr auto as_view(Handle const & handle) noexcept
+        {
+            return handle.as_view();
+        }
+
+#if SCL_HAS_RTTI
+        template <typename Handle>
+        [[nodiscard]]
+        static constexpr ::std::any const * std_any(Handle const & handle) noexcept
+        {
+            return handle.std_any();
+        }
+#endif
 
         template <typename Handle>
         [[nodiscard]]

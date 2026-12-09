@@ -27,12 +27,6 @@ namespace scl
     class any_mutable_view;
     class any_view;
 
-    template <::scl::concepts::object ValueType, typename AnyType>
-    [[nodiscard]]
-    constexpr auto any_cast(AnyType * any) noexcept
-        -> ::std::conditional_t<::std::is_const_v<AnyType>, ValueType const *, ValueType *>
-        requires(::std::is_base_of_v<detail::any_owner_tag, ::std::remove_cv_t<AnyType>>);
-
     template <typename Allocator = ::std::allocator<::std::byte>, ::std::size_t Capacity = sizeof(void *)>
     class basic_any : detail::any_owner_tag
     {
@@ -611,11 +605,7 @@ namespace scl
         friend class ::scl::any_argument;
         friend class ::scl::any_mutable_view;
         friend class ::scl::any_view;
-
-        template <::scl::concepts::object ValueType, typename AnyType>
-        friend constexpr auto ::scl::any_cast(AnyType * any) noexcept
-            -> ::std::conditional_t<::std::is_const_v<AnyType>, ValueType const *, ValueType *>
-            requires(::std::is_base_of_v<detail::any_owner_tag, ::std::remove_cv_t<AnyType>>);
+        friend struct ::scl::detail::any_handle_access;
     };
 
     using any = basic_any<>;
@@ -634,7 +624,7 @@ namespace scl
         if (any->type_key() != ::scl::type_key_of<bare>())
             return nullptr;
 
-        return detail::any_holder_object<bare>(any->held());
+        return detail::any_holder_object<bare>(detail::any_handle_access::held(*any));
     }
 
 #if SCL_HAS_EXCEPTIONS || defined(SCL_DOXYGEN)
